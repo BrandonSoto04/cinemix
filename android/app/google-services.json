@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "539454734352",
+    "project_id": "cinemix-6a7a4",
+    "storage_bucket": "cinemix-6a7a4.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:539454734352:android:31336abf8b51bd8fa3ca95",
+        "android_client_info": {
+          "package_name": "com.brandonsoto.cinemix"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC4xR0rOnqt6S90J7mJqEEacnLfC3jDRfk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:539454734352:android:a67d73bb7019546fa3ca95",
+        "android_client_info": {
+          "package_name": "com.example.e301_cinemapedia"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC4xR0rOnqt6S90J7mJqEEacnLfC3jDRfk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
