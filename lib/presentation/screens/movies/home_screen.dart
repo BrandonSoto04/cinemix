@@ -72,10 +72,10 @@ class HomeViewState extends ConsumerState<HomeView> {
       slivers: [
         const SliverAppBar(
           floating: true,
-          flexibleSpace: FlexibleSpaceBar(
-            titlePadding: EdgeInsets.zero,
-            title: CustomAppbar(),
-          ),
+          automaticallyImplyLeading: false,
+          titleSpacing: 0,
+          toolbarHeight: 68,
+          title: CustomAppbar(),
         ),
         SliverList(
           delegate: SliverChildBuilderDelegate(
@@ -102,8 +102,9 @@ class HomeViewState extends ConsumerState<HomeView> {
                   MovieHorizontalListview(
                     movies: popularMovies,
                     title: 'Populares',
-                    loadNextPage: () =>
-                        ref.read(popularMoviesProvider.notifier).loadNextPage(),
+                    loadNextPage: () => ref
+                        .read(popularMoviesProvider.notifier)
+                        .loadNextPage(),
                   ),
                   MovieHorizontalListview(
                     movies: topRatedMovies,
