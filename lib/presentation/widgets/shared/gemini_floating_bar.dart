@@ -313,6 +313,11 @@ class _GeminiChatBottomSheetState
     super.initState();
     _rotatePrompts(isFollowUp: false);
     _scrollToBottom(immediate: true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        ref.read(geminiChatProvider.notifier).refreshRemainingQueries();
+      }
+    });
   }
 
   void _rotatePrompts({required bool isFollowUp}) {
@@ -367,6 +372,14 @@ class _GeminiChatBottomSheetState
   Widget build(BuildContext context) {
     final chatState = ref.watch(geminiChatProvider);
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+
+    ref.listen<AuthState>(authProvider, (previous, next) {
+      final prevId = previous?.user?.id.trim() ?? '';
+      final nextId = next.user?.id.trim() ?? '';
+      if (prevId != nextId || previous?.authStatus != next.authStatus) {
+        setState(() => _rotatePrompts(isFollowUp: false));
+      }
+    });
 
     ref.listen<GeminiChatState>(geminiChatProvider, (previous, next) {
       if (previous?.messages.length != next.messages.length ||
@@ -475,27 +488,44 @@ class _GeminiChatBottomSheetState
             ),
           ),
           if (!chatState.isTyping)
-            SizedBox(
-              height: 40,
-              child: ListView.separated(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                scrollDirection: Axis.horizontal,
-                itemCount: _activePrompts.length,
-                separatorBuilder: (_, __) => const SizedBox(width: 8),
-                itemBuilder: (context, index) {
-                  final prompt = _activePrompts[index];
-                  return ActionChip(
-                    label: Text(
-                      prompt,
-                      style: const TextStyle(fontSize: 12),
-                    ),
-                    onPressed: () => _send(prompt),
-                  );
-                },
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: SizedBox(
+                height: 40,
+                child: ListView.separated(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  scrollDirection: Axis.horizontal,
+                  itemCount: _activePrompts.length,
+                  separatorBuilder: (_, __) => const SizedBox(width: 8),
+                  itemBuilder: (context, index) {
+                    final prompt = _activePrompts[index];
+                    return ActionChip(
+                      label: Text(
+                        prompt,
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                      onPressed: () => _send(prompt),
+                    );
+                  },
+                ),
               ),
             ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 6),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                'Te quedan ${chatState.remainingQueries} consultas por hoy',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      fontSize: 11.5,
+                      color: Colors.grey.shade600,
+                      fontWeight: FontWeight.w500,
+                    ),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
             child: Row(
               children: [
                 Expanded(

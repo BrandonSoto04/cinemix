@@ -265,7 +265,7 @@ Para cada recomendación indica:
             lowerMsg.contains('exceeded')) {
           return const GeminiStructuredReply(
             text:
-                'Se alcanzó el límite de uso disponible para Gemini en este momento. Intenta de nuevo más tarde o cambia la API Key en tu archivo dotenv.',
+                'Se alcanzó el límite de uso disponible para Gemini en este momento. Intenta de nuevo más tarde.',
           );
         }
 

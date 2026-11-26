@@ -1,25 +1,31 @@
 import 'package:cinemix/domain/entities/search_result.dart';
 import 'package:cinemix/domain/repositories/search_repository.dart';
 import 'package:cinemix/infrastructure/services/gemini_chat_service.dart';
+import 'package:cinemix/presentation/providers/auth/auth_provider.dart';
 import 'package:cinemix/presentation/providers/search/search_provider.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 class GeminiChatState {
   final List<GeminiChatMessage> messages;
   final bool isTyping;
+  final int remainingQueries;
 
   const GeminiChatState({
     this.messages = const [],
     this.isTyping = false,
+    this.remainingQueries = GeminiChatNotifier.dailyLimitPerUser,
   });
 
   GeminiChatState copyWith({
     List<GeminiChatMessage>? messages,
     bool? isTyping,
+    int? remainingQueries,
   }) {
     return GeminiChatState(
       messages: messages ?? this.messages,
       isTyping: isTyping ?? this.isTyping,
+      remainingQueries: remainingQueries ?? this.remainingQueries,
     );
   }
 }
@@ -34,22 +40,86 @@ final geminiChatProvider =
 );
 
 class GeminiChatNotifier extends Notifier<GeminiChatState> {
+  static const int dailyLimitPerUser = 15;
+
   late final GeminiChatService _service;
   late final SearchRepository _searchRepository;
+  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+
+  List<GeminiChatMessage> _welcomeMessages() {
+    return [
+      GeminiChatMessage(
+        text:
+            '¡Hola! Soy CineMix AI. Dime qué género, estado de ánimo o película te gustó y te muestro opciones listas para abrir en CineMix.',
+        isUser: false,
+      ),
+    ];
+  }
 
   @override
   GeminiChatState build() {
     _service = ref.watch(geminiChatServiceProvider);
     _searchRepository = ref.watch(searchRepositoryProvider);
+
+    ref.listen<AuthState>(authProvider, (previous, next) {
+      final prevId = previous?.user?.id.trim() ?? '';
+      final nextId = next.user?.id.trim() ?? '';
+      if (next.authStatus == AuthStatus.authenticated && nextId.isNotEmpty) {
+        if (prevId != nextId ||
+            previous?.authStatus != AuthStatus.authenticated) {
+          state = GeminiChatState(
+            messages: _welcomeMessages(),
+            isTyping: false,
+            remainingQueries: dailyLimitPerUser,
+          );
+          refreshRemainingQueries();
+        }
+      } else if (next.authStatus == AuthStatus.notAuthenticated &&
+          previous?.authStatus != AuthStatus.notAuthenticated) {
+        state = GeminiChatState(
+          messages: _welcomeMessages(),
+          isTyping: false,
+          remainingQueries: dailyLimitPerUser,
+        );
+      }
+    });
+
+    Future.microtask(() => refreshRemainingQueries());
+
     return GeminiChatState(
-      messages: [
-        GeminiChatMessage(
-          text:
-              '¡Hola! Soy CineMix AI. Dime qué género, estado de ánimo o película te gustó y te muestro opciones listas para abrir en CineMix.',
-          isUser: false,
-        ),
-      ],
+      remainingQueries: dailyLimitPerUser,
+      messages: _welcomeMessages(),
     );
+  }
+
+  String _todayKey() {
+    final now = DateTime.now();
+    final year = now.year.toString().padLeft(4, '0');
+    final month = now.month.toString().padLeft(2, '0');
+    final day = now.day.toString().padLeft(2, '0');
+    return '$year-$month-$day';
+  }
+
+  Future<void> refreshRemainingQueries() async {
+    final authState = ref.read(authProvider);
+    final userId = authState.user?.id.trim() ?? '';
+
+    if (authState.authStatus != AuthStatus.authenticated || userId.isEmpty) {
+      state = state.copyWith(remainingQueries: dailyLimitPerUser);
+      return;
+    }
+
+    try {
+      final snap = await _firestore
+          .collection('users')
+          .doc(userId)
+          .collection('ai_usage')
+          .doc(_todayKey())
+          .get();
+      final currentCount = (snap.data()?['count'] as num?)?.toInt() ?? 0;
+      final left = (dailyLimitPerUser - currentCount).clamp(0, dailyLimitPerUser);
+      state = state.copyWith(remainingQueries: left);
+    } catch (_) {}
   }
 
   Future<List<SearchResult>> _resolveSeedsInTmdb(
@@ -95,13 +165,86 @@ class GeminiChatNotifier extends Notifier<GeminiChatState> {
     final text = rawText.trim();
     if (text.isEmpty || state.isTyping) return;
 
+    final authState = ref.read(authProvider);
+    final userId = authState.user?.id.trim() ?? '';
+
     final userMessage = GeminiChatMessage(text: text, isUser: true);
     final updatedHistory = [...state.messages, userMessage];
+
+    if (authState.authStatus != AuthStatus.authenticated || userId.isEmpty) {
+      state = state.copyWith(
+        messages: [
+          ...updatedHistory,
+          GeminiChatMessage(
+            text:
+                'Inicia sesión en tu cuenta de CineMix para usar el asistente con tu límite diario de consultas.',
+            isUser: false,
+          ),
+        ],
+      );
+      return;
+    }
 
     state = state.copyWith(
       messages: updatedHistory,
       isTyping: true,
     );
+
+    final dateKey = _todayKey();
+    final usageDocRef = _firestore
+        .collection('users')
+        .doc(userId)
+        .collection('ai_usage')
+        .doc(dateKey);
+
+    try {
+      final snap = await usageDocRef.get();
+      final currentCount = (snap.data()?['count'] as num?)?.toInt() ?? 0;
+
+      if (currentCount >= dailyLimitPerUser) {
+        state = state.copyWith(
+          remainingQueries: 0,
+          messages: [
+            ...state.messages,
+            GeminiChatMessage(
+              text:
+                  'Ya alcanzaste tu límite de $dailyLimitPerUser consultas diarias con CineMix AI. Tu contador se reiniciará mañana.',
+              isUser: false,
+            ),
+          ],
+          isTyping: false,
+        );
+        return;
+      }
+
+      await usageDocRef.set(
+        {
+          'count': FieldValue.increment(1),
+          'date': dateKey,
+          'updatedAt': FieldValue.serverTimestamp(),
+        },
+        SetOptions(merge: true),
+      );
+
+      final nextCount = currentCount + 1;
+      state = state.copyWith(
+        remainingQueries:
+            (dailyLimitPerUser - nextCount).clamp(0, dailyLimitPerUser),
+      );
+    } catch (_) {
+      state = state.copyWith(
+        messages: [
+          ...state.messages,
+          GeminiChatMessage(
+            text:
+                'No pude verificar tu límite diario en este momento. Revisa tu conexión e inténtalo de nuevo.',
+            isUser: false,
+          ),
+        ],
+        isTyping: false,
+      );
+      return;
+    }
 
     final apiHistory = updatedHistory.length > 1
         ? updatedHistory.sublist(1)
@@ -124,6 +267,7 @@ class GeminiChatNotifier extends Notifier<GeminiChatState> {
 
   void clearChat() {
     state = GeminiChatState(
+      remainingQueries: state.remainingQueries,
       messages: [
         GeminiChatMessage(
           text:
