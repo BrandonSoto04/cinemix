@@ -72,7 +72,7 @@ class _GeminiFloatingBarState extends ConsumerState<GeminiFloatingBar>
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      enableDrag: false,
+      enableDrag: true,
       backgroundColor: Colors.transparent,
       builder: (_) => const _GeminiChatBottomSheet(),
     );
