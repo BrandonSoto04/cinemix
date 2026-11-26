@@ -93,6 +93,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                     ),
                     initialGenreName: initialGenreName,
                     initialIsMovies: initialIsMovies,
+                    initialRequestId: requestId,
                   );
                 },
               ),

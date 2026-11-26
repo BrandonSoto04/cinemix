@@ -10,12 +10,101 @@ typedef GenreList = List<GenreEntity>;
 typedef MovieGenreMap = Map<int, List<Movie>>;
 typedef TvGenreMap = Map<int, List<TvShow>>;
 
+final List<GenreEntity> _fallbackMovieGenres = [
+  GenreEntity(id: 28, name: 'Acción'),
+  GenreEntity(id: 12, name: 'Aventura'),
+  GenreEntity(id: 16, name: 'Animación'),
+  GenreEntity(id: 35, name: 'Comedia'),
+  GenreEntity(id: 80, name: 'Crimen'),
+  GenreEntity(id: 99, name: 'Documental'),
+  GenreEntity(id: 18, name: 'Drama'),
+  GenreEntity(id: 10751, name: 'Familia'),
+  GenreEntity(id: 14, name: 'Fantasía'),
+  GenreEntity(id: 36, name: 'Historia'),
+  GenreEntity(id: 27, name: 'Terror'),
+  GenreEntity(id: 10402, name: 'Música'),
+  GenreEntity(id: 9648, name: 'Misterio'),
+  GenreEntity(id: 10749, name: 'Romance'),
+  GenreEntity(id: 878, name: 'Ciencia ficción'),
+  GenreEntity(id: 10770, name: 'Película de TV'),
+  GenreEntity(id: 53, name: 'Suspense'),
+  GenreEntity(id: 10752, name: 'Bélica'),
+  GenreEntity(id: 37, name: 'Western'),
+];
+
+final List<GenreEntity> _fallbackTvGenres = [
+  GenreEntity(id: 10759, name: 'Acción y Aventura'),
+  GenreEntity(id: 16, name: 'Animación'),
+  GenreEntity(id: 35, name: 'Comedia'),
+  GenreEntity(id: 80, name: 'Crimen'),
+  GenreEntity(id: 99, name: 'Documental'),
+  GenreEntity(id: 18, name: 'Drama'),
+  GenreEntity(id: 10751, name: 'Familia'),
+  GenreEntity(id: 10762, name: 'Kids'),
+  GenreEntity(id: 9648, name: 'Misterio'),
+  GenreEntity(id: 10763, name: 'Noticias'),
+  GenreEntity(id: 10764, name: 'Reality'),
+  GenreEntity(id: 10765, name: 'Ciencia ficción y Fantasía'),
+  GenreEntity(id: 10766, name: 'Soap'),
+  GenreEntity(id: 10767, name: 'Talk'),
+  GenreEntity(id: 10768, name: 'Guerra y Política'),
+  GenreEntity(id: 37, name: 'Western'),
+];
+
+String _normalizeGenreKey(String input) {
+  return input
+      .trim()
+      .toLowerCase()
+      .replaceAll('á', 'a')
+      .replaceAll('é', 'e')
+      .replaceAll('í', 'i')
+      .replaceAll('ó', 'o')
+      .replaceAll('ú', 'u')
+      .replaceAll('ü', 'u')
+      .replaceAll('ñ', 'n');
+}
+
+List<GenreEntity> _mergeGenresWithFallback(
+  List<GenreEntity> remoteGenres,
+  List<GenreEntity> fallbackGenres,
+) {
+  final byId = <int, GenreEntity>{};
+  final seenNormalizedNames = <String>{};
+
+  for (final genre in remoteGenres) {
+    if (genre.name.trim().isEmpty) continue;
+    byId[genre.id] = genre;
+    seenNormalizedNames.add(_normalizeGenreKey(genre.name));
+  }
+
+  for (final fallback in fallbackGenres) {
+    final normName = _normalizeGenreKey(fallback.name);
+    if (!byId.containsKey(fallback.id) &&
+        !seenNormalizedNames.contains(normName)) {
+      byId[fallback.id] = fallback;
+      seenNormalizedNames.add(normName);
+    }
+  }
+
+  return byId.values.toList();
+}
+
 final movieGenresProvider = FutureProvider<GenreList>((ref) async {
-  return ref.watch(movieRepositoryProvider).getMovieGenres();
+  try {
+    final remote = await ref.watch(movieRepositoryProvider).getMovieGenres();
+    return _mergeGenresWithFallback(remote, _fallbackMovieGenres);
+  } catch (_) {
+    return List<GenreEntity>.from(_fallbackMovieGenres);
+  }
 });
 
 final tvGenresProvider = FutureProvider<GenreList>((ref) async {
-  return ref.watch(tvShowsRepositoryProvider).getTvGenres();
+  try {
+    final remote = await ref.watch(tvShowsRepositoryProvider).getTvGenres();
+    return _mergeGenresWithFallback(remote, _fallbackTvGenres);
+  } catch (_) {
+    return List<GenreEntity>.from(_fallbackTvGenres);
+  }
 });
 
 final moviesByGenreProvider =

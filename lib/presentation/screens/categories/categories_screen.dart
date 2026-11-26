@@ -11,11 +11,13 @@ class CategoriesScreen extends ConsumerStatefulWidget {
   static const name = 'categories-screen';
   final String? initialGenreName;
   final bool? initialIsMovies;
+  final int? initialRequestId;
 
   const CategoriesScreen({
     super.key,
     this.initialGenreName,
     this.initialIsMovies,
+    this.initialRequestId,
   });
 
   @override
@@ -25,9 +27,13 @@ class CategoriesScreen extends ConsumerStatefulWidget {
 class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
   final ScrollController _scrollController = ScrollController();
   final ScrollController _genreChipsController = ScrollController();
+  final List<GlobalKey> _chipKeys = [];
+
   late bool _isMovies;
   int? _selectedGenreId;
   bool _appliedInitialGenre = false;
+  String? _lastCenteredSignature;
+  final Set<int> _requestedGenres = {};
 
   static const Color _navyPrimary = Color(0xFF132247);
   static const Color _borderDark = Color(0xFF0E172A);
@@ -55,10 +61,61 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
   }
 
   @override
+  void didUpdateWidget(covariant CategoriesScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+
+    final genreChanged = widget.initialGenreName != oldWidget.initialGenreName;
+    final mediaChanged = widget.initialIsMovies != oldWidget.initialIsMovies;
+    final requestChanged =
+        widget.initialRequestId != oldWidget.initialRequestId;
+
+    if (genreChanged || mediaChanged || requestChanged) {
+      setState(() {
+        if (widget.initialIsMovies != null) {
+          _isMovies = widget.initialIsMovies!;
+        }
+        _appliedInitialGenre = false;
+        _selectedGenreId = null;
+        _lastCenteredSignature = null;
+      });
+    }
+  }
+
+  @override
   void dispose() {
     _scrollController.dispose();
     _genreChipsController.dispose();
     super.dispose();
+  }
+
+  void _ensureChipKeys(int count) {
+    while (_chipKeys.length < count) {
+      _chipKeys.add(GlobalKey());
+    }
+    if (_chipKeys.length > count) {
+      _chipKeys.removeRange(count, _chipKeys.length);
+    }
+  }
+
+  void _ensureGenreLoaded(int genreId) {
+    final requestKey = _isMovies ? genreId : -genreId;
+    if (_requestedGenres.contains(requestKey)) return;
+    _requestedGenres.add(requestKey);
+
+    Future.microtask(() {
+      if (!mounted) return;
+      if (_isMovies) {
+        final currentMovies = ref.read(moviesByGenreProvider)[genreId] ?? [];
+        if (currentMovies.isEmpty) {
+          ref.read(moviesByGenreProvider.notifier).loadNextPage(genreId);
+        }
+      } else {
+        final currentTvShows = ref.read(tvShowsByGenreProvider)[genreId] ?? [];
+        if (currentTvShows.isEmpty) {
+          ref.read(tvShowsByGenreProvider.notifier).loadNextPage(genreId);
+        }
+      }
+    });
   }
 
   void _selectGenre(int genreId) {
@@ -66,32 +123,43 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
     setState(() {
       _selectedGenreId = genreId;
     });
-
-    if (_isMovies) {
-      final currentMovies = ref.read(moviesByGenreProvider)[genreId] ?? [];
-      if (currentMovies.isEmpty) {
-        ref.read(moviesByGenreProvider.notifier).loadNextPage(genreId);
-      }
-    } else {
-      final currentTvShows = ref.read(tvShowsByGenreProvider)[genreId] ?? [];
-      if (currentTvShows.isEmpty) {
-        ref.read(tvShowsByGenreProvider.notifier).loadNextPage(genreId);
-      }
-    }
+    _ensureGenreLoaded(genreId);
   }
 
-  void _scrollToGenreIndex(int index) {
+  void _centerChipAtIndex(int index, {int attempt = 0}) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_genreChipsController.hasClients) return;
-      final offset = (index * 115.0).clamp(
+      if (!mounted) return;
+      if (index < 0 || index >= _chipKeys.length) return;
+
+      if (!_genreChipsController.hasClients) {
+        if (attempt < 10) {
+          _centerChipAtIndex(index, attempt: attempt + 1);
+        }
+        return;
+      }
+
+      final chipContext = _chipKeys[index].currentContext;
+      if (chipContext != null && chipContext.mounted) {
+        Scrollable.ensureVisible(
+          chipContext,
+          alignment: 0.5,
+          duration: const Duration(milliseconds: 280),
+          curve: Curves.easeOutCubic,
+        );
+        return;
+      }
+
+      // Si el chip aún no se ha montado porque está fuera del viewport actual,
+      // hacemos un acercamiento estimado y reintentamos hasta que exista su context.
+      final estimatedOffset = (index * 110.0).clamp(
         0.0,
         _genreChipsController.position.maxScrollExtent,
       );
-      _genreChipsController.animateTo(
-        offset,
-        duration: const Duration(milliseconds: 250),
-        curve: Curves.easeOut,
-      );
+      _genreChipsController.jumpTo(estimatedOffset);
+
+      if (attempt < 10) {
+        _centerChipAtIndex(index, attempt: attempt + 1);
+      }
     });
   }
 
@@ -101,6 +169,7 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
       _isMovies = isMovies;
       _selectedGenreId = null;
       _appliedInitialGenre = true;
+      _lastCenteredSignature = null;
     });
   }
 
@@ -240,14 +309,12 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
             }
 
             final genres = _sortedGenres(rawGenres);
+            _ensureChipKeys(genres.length);
 
             int targetId;
             int targetIndex = 0;
-            if (_selectedGenreId != null) {
-              targetId = _selectedGenreId!;
-              final idx = genres.indexWhere((g) => g.id == targetId);
-              if (idx != -1) targetIndex = idx;
-            } else if (!_appliedInitialGenre && widget.initialGenreName != null) {
+
+            if (!_appliedInitialGenre && widget.initialGenreName != null) {
               targetIndex = _matchGenreIndex(
                 genres,
                 widget.initialGenreName,
@@ -255,16 +322,23 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
               targetId = genres[targetIndex].id;
               _appliedInitialGenre = true;
               _selectedGenreId = targetId;
-              WidgetsBinding.instance.addPostFrameCallback((_) {
-                _selectGenre(targetId);
-                _scrollToGenreIndex(targetIndex);
-              });
+              _ensureGenreLoaded(targetId);
+
+              final signature =
+                  '$_isMovies|$targetId|${widget.initialRequestId ?? widget.initialGenreName}';
+              if (_lastCenteredSignature != signature) {
+                _lastCenteredSignature = signature;
+                _centerChipAtIndex(targetIndex);
+              }
+            } else if (_selectedGenreId != null) {
+              targetId = _selectedGenreId!;
+              final idx = genres.indexWhere((g) => g.id == targetId);
+              if (idx != -1) targetIndex = idx;
+              _ensureGenreLoaded(targetId);
             } else {
               targetId = genres.first.id;
               _selectedGenreId = targetId;
-              WidgetsBinding.instance.addPostFrameCallback((_) {
-                _selectGenre(targetId);
-              });
+              _ensureGenreLoaded(targetId);
             }
 
             final List<dynamic> items = _isMovies
@@ -290,6 +364,7 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
                         final isSelected = genre.id == targetId;
 
                         return FilterChip(
+                          key: _chipKeys[index],
                           label: Text(genre.name),
                           selected: isSelected,
                           backgroundColor: Colors.white,
@@ -309,7 +384,11 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
                             fontWeight: FontWeight.w800,
                             fontSize: 13.5,
                           ),
-                          onSelected: (_) => _selectGenre(genre.id),
+                          onSelected: (_) {
+                            _lastCenteredSignature = null;
+                            _selectGenre(genre.id);
+                            _centerChipAtIndex(index);
+                          },
                         );
                       },
                     ),
