@@ -112,22 +112,16 @@ class _GeminiFloatingBarState extends ConsumerState<GeminiFloatingBar>
             GestureDetector(
               onTap: () => _openGeminiSheet(context),
               child: Container(
-                width: 56,
-                height: 56,
+                width: 54,
+                height: 54,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   boxShadow: [
                     BoxShadow(
-                      color: const Color(0xFF4285F4).withValues(alpha: 0.36),
-                      blurRadius: 14,
-                      spreadRadius: 1,
-                      offset: const Offset(-2, 3),
-                    ),
-                    BoxShadow(
-                      color: const Color(0xFF9B72CB).withValues(alpha: 0.34),
-                      blurRadius: 16,
-                      spreadRadius: 1,
-                      offset: const Offset(3, 3),
+                      color: Colors.black.withValues(alpha: 0.12),
+                      blurRadius: 6,
+                      spreadRadius: 0,
+                      offset: const Offset(0, 2),
                     ),
                   ],
                 ),
@@ -137,7 +131,7 @@ class _GeminiFloatingBarState extends ConsumerState<GeminiFloatingBar>
                     colors: geminiColors,
                   ),
                   child: Container(
-                    margin: const EdgeInsets.all(2.4),
+                    margin: const EdgeInsets.all(2),
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       gradient: LinearGradient(
@@ -152,26 +146,18 @@ class _GeminiFloatingBarState extends ConsumerState<GeminiFloatingBar>
                     child: const Icon(
                       Icons.auto_awesome_rounded,
                       color: Colors.white,
-                      size: 25,
+                      size: 24,
                     ),
                   ),
                 ),
               ),
             ),
             AnimatedSwitcher(
-              duration: const Duration(milliseconds: 350),
-              switchInCurve: Curves.easeOutBack,
-              switchOutCurve: Curves.easeInCubic,
+              duration: const Duration(milliseconds: 260),
+              switchInCurve: Curves.easeOut,
+              switchOutCurve: Curves.easeIn,
               transitionBuilder: (child, animation) {
-                return FadeTransition(
-                  opacity: animation,
-                  child: SizeTransition(
-                    sizeFactor: animation,
-                    axis: Axis.horizontal,
-                    axisAlignment: -1.0,
-                    child: child,
-                  ),
-                );
+                return FadeTransition(opacity: animation, child: child);
               },
               child: _showWelcomeHint
                   ? Padding(
@@ -192,21 +178,22 @@ class _GeminiFloatingBarState extends ConsumerState<GeminiFloatingBar>
                                 ? const Color(0xFF1E1F24)
                                 : Colors.white,
                             borderRadius: const BorderRadius.only(
-                              topLeft: Radius.circular(6),
+                              topLeft: Radius.circular(8),
                               topRight: Radius.circular(20),
                               bottomLeft: Radius.circular(20),
                               bottomRight: Radius.circular(20),
                             ),
                             border: Border.all(
                               color: const Color(0xFF9B72CB)
-                                  .withValues(alpha: 0.45),
-                              width: 1.4,
+                                  .withValues(alpha: 0.25),
+                              width: 1,
                             ),
                             boxShadow: [
                               BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.14),
-                                blurRadius: 12,
-                                offset: const Offset(0, 4),
+                                color: Colors.black.withValues(alpha: 0.06),
+                                blurRadius: 5,
+                                spreadRadius: 0,
+                                offset: const Offset(0, 2),
                               ),
                             ],
                           ),
@@ -263,7 +250,7 @@ class _GeminiCircleBorderPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
-    final radius = (size.width / 2) - 1.2;
+    final radius = (size.width / 2) - 1.0;
     final rect = Rect.fromCircle(center: center, radius: radius);
 
     final paint = Paint()
@@ -272,7 +259,7 @@ class _GeminiCircleBorderPainter extends CustomPainter {
         transform: GradientRotation(angle),
       ).createShader(rect)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.4;
+      ..strokeWidth = 2.0;
 
     canvas.drawCircle(center, radius, paint);
   }
