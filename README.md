@@ -1,3 +1,3 @@
-# e301_cinemapedia
+# cinemix
 
-A new Flutter project.
+Un nuevo proyecto de flutter.
