@@ -13,6 +13,8 @@ class AuthState {
   final String errorMessage;
   final bool isLoading;
   final bool isLoginSuccess;
+  final bool isLoggingOut;
+  final bool isLogoutSuccess;
 
   AuthState({
     this.authStatus = AuthStatus.checking,
@@ -20,6 +22,8 @@ class AuthState {
     this.errorMessage = '',
     this.isLoading = false,
     this.isLoginSuccess = false,
+    this.isLoggingOut = false,
+    this.isLogoutSuccess = false,
   });
 
   AuthState copyWith({
@@ -28,6 +32,8 @@ class AuthState {
     String? errorMessage,
     bool? isLoading,
     bool? isLoginSuccess,
+    bool? isLoggingOut,
+    bool? isLogoutSuccess,
   }) =>
       AuthState(
         authStatus: authStatus ?? this.authStatus,
@@ -35,6 +41,8 @@ class AuthState {
         errorMessage: errorMessage ?? this.errorMessage,
         isLoading: isLoading ?? this.isLoading,
         isLoginSuccess: isLoginSuccess ?? this.isLoginSuccess,
+        isLoggingOut: isLoggingOut ?? this.isLoggingOut,
+        isLogoutSuccess: isLogoutSuccess ?? this.isLogoutSuccess,
       );
 }
 
@@ -58,6 +66,8 @@ class AuthNotifier extends Notifier<AuthState> {
     state = state.copyWith(
       isLoading: true,
       isLoginSuccess: false,
+      isLoggingOut: false,
+      isLogoutSuccess: false,
       errorMessage: '',
     );
     try {
@@ -74,6 +84,8 @@ class AuthNotifier extends Notifier<AuthState> {
     state = state.copyWith(
       isLoading: true,
       isLoginSuccess: false,
+      isLoggingOut: false,
+      isLogoutSuccess: false,
       errorMessage: '',
     );
     try {
@@ -111,6 +123,35 @@ class AuthNotifier extends Notifier<AuthState> {
       errorMessage: '',
       isLoading: false,
       isLoginSuccess: false,
+      isLoggingOut: false,
+      isLogoutSuccess: false,
+    );
+  }
+
+  Future<void> logoutUser() async {
+    state = state.copyWith(
+      isLoggingOut: true,
+      isLogoutSuccess: false,
+      errorMessage: '',
+    );
+
+    await _authRepository.logout();
+
+    state = state.copyWith(
+      isLoggingOut: false,
+      isLogoutSuccess: true,
+    );
+
+    await Future.delayed(const Duration(milliseconds: 1300));
+
+    state = AuthState(
+      authStatus: AuthStatus.notAuthenticated,
+      user: null,
+      errorMessage: '',
+      isLoading: false,
+      isLoginSuccess: false,
+      isLoggingOut: false,
+      isLogoutSuccess: false,
     );
   }
 
@@ -122,6 +163,8 @@ class AuthNotifier extends Notifier<AuthState> {
       errorMessage: errorMessage ?? '',
       isLoading: false,
       isLoginSuccess: false,
+      isLoggingOut: false,
+      isLogoutSuccess: false,
     );
   }
 }

@@ -84,9 +84,56 @@ class _MovieDetail extends ConsumerWidget {
     if (minutes <= 0) return 'N/D';
     final hours = minutes ~/ 60;
     final mins = minutes % 60;
-    if (hours > 0 && mins > 0) return '${hours}h ${mins}m';
+    if (hours > 0 && mins > 0) return '${hours}h${mins}m';
     if (hours > 0) return '${hours}h';
     return '${mins}m';
+  }
+
+  void _openPosterViewer(BuildContext context) {
+    if (movie.posterPath.trim().isEmpty) return;
+
+    showDialog(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.94),
+      builder: (_) => _PosterZoomDialog(
+        imageUrl: movie.posterPath,
+        title: movie.title,
+      ),
+    );
+  }
+
+  Widget _buildRatingBadge(double voteAverage) {
+    if (voteAverage <= 0) return const SizedBox.shrink();
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: const Color(0xFF132247).withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(
+          color: const Color(0xFF132247).withValues(alpha: 0.25),
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(
+            Icons.star_rounded,
+            size: 15,
+            color: Color(0xFFD97706),
+          ),
+          const SizedBox(width: 3),
+          Text(
+            voteAverage.toStringAsFixed(1),
+            style: const TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w800,
+              color: Color(0xFF0E172A),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -101,31 +148,38 @@ class _MovieDetail extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(12, 14, 12, 8),
+          padding: const EdgeInsets.fromLTRB(12, 14, 12, 6),
           child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Container(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(20),
-                  boxShadow: [
-                    BoxShadow(
-                      color: const Color(0xFF132247).withValues(alpha: 0.18),
-                      blurRadius: 12,
-                      offset: const Offset(0, 5),
+              GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                onTap: () => _openPosterViewer(context),
+                child: Container(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(20),
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFF132247).withValues(alpha: 0.18),
+                        blurRadius: 12,
+                        offset: const Offset(0, 5),
+                      ),
+                    ],
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(20),
+                    child: Image.network(
+                      movie.posterPath,
+                      width: size.width * 0.25,
                     ),
-                  ],
-                ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(20),
-                  child:
-                      Image.network(movie.posterPath, width: size.width * 0.3),
+                  ),
                 ),
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Text(
                       movie.title,
@@ -133,47 +187,51 @@ class _MovieDetail extends ConsumerWidget {
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    const SizedBox(height: 6),
-                    Row(
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 12,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        Icon(
-                          Icons.calendar_today_rounded,
-                          size: 15,
-                          color: colors.primary,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          '${movie.releaseDate.year}',
-                          style: textStyle.bodyMedium?.copyWith(
-                            fontWeight: FontWeight.w700,
-                            color: const Color(0xFF0E172A),
-                          ),
-                        ),
-                        if (movie.runtime > 0) ...[
-                          const SizedBox(width: 14),
-                          Icon(
-                            Icons.access_time_rounded,
-                            size: 16,
-                            color: colors.primary,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            _formatRuntime(movie.runtime),
-                            style: textStyle.bodyMedium?.copyWith(
-                              fontWeight: FontWeight.w700,
-                              color: const Color(0xFF0E172A),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.calendar_today_rounded,
+                              size: 15,
+                              color: colors.primary,
                             ),
+                            const SizedBox(width: 4),
+                            Text(
+                              '${movie.releaseDate.year}',
+                              style: textStyle.bodyMedium?.copyWith(
+                                fontWeight: FontWeight.w700,
+                                color: const Color(0xFF0E172A),
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (movie.runtime > 0)
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.access_time_rounded,
+                                size: 16,
+                                color: colors.primary,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                _formatRuntime(movie.runtime),
+                                style: textStyle.bodyMedium?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  color: const Color(0xFF0E172A),
+                                ),
+                              ),
+                            ],
                           ),
-                        ],
+                        _buildRatingBadge(movie.voteAverage),
                       ],
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      movie.overview,
-                      style: const TextStyle(
-                        color: Color(0xFF334155),
-                        height: 1.38,
-                      ),
                     ),
                   ],
                 ),
@@ -181,6 +239,19 @@ class _MovieDetail extends ConsumerWidget {
             ],
           ),
         ),
+        if (movie.overview.trim().isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
+            child: Text(
+              movie.overview.trim().replaceAll(RegExp(r'\s+'), ' '),
+              textAlign: TextAlign.start,
+              style: const TextStyle(
+                color: Color(0xFF334155),
+                height: 1.42,
+                fontSize: 13.5,
+              ),
+            ),
+          ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           child: Wrap(
@@ -188,23 +259,34 @@ class _MovieDetail extends ConsumerWidget {
             runSpacing: 8,
             children: [
               ...movie.genreIds.map(
-                (genre) => Chip(
-                  backgroundColor: Colors.white,
-                  side: const BorderSide(
-                    color: Color(0xFF0E172A),
-                    width: 1.8,
+                (genre) => InkWell(
+                  borderRadius: BorderRadius.circular(999),
+                  onTap: () => context.go(
+                    '/categories',
+                    extra: {
+                      'genreName': genre,
+                      'isMovies': true,
+                      'requestId': DateTime.now().microsecondsSinceEpoch,
+                    },
                   ),
-                  shape: const StadiumBorder(),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 4,
-                  ),
-                  label: Text(
-                    genre,
-                    style: const TextStyle(
+                  child: Chip(
+                    backgroundColor: Colors.white,
+                    side: const BorderSide(
                       color: Color(0xFF0E172A),
-                      fontWeight: FontWeight.w700,
-                      fontSize: 13,
+                      width: 1.8,
+                    ),
+                    shape: const StadiumBorder(),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    label: Text(
+                      genre,
+                      style: const TextStyle(
+                        color: Color(0xFF0E172A),
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13,
+                      ),
                     ),
                   ),
                 ),
@@ -223,6 +305,122 @@ class _MovieDetail extends ConsumerWidget {
         MediaReviewsSection(mediaKey: 'movie_${movie.id}'),
         const SizedBox(height: 50),
       ],
+    );
+  }
+}
+
+class _PosterZoomDialog extends StatefulWidget {
+  final String imageUrl;
+  final String title;
+
+  const _PosterZoomDialog({
+    required this.imageUrl,
+    required this.title,
+  });
+
+  @override
+  State<_PosterZoomDialog> createState() => _PosterZoomDialogState();
+}
+
+class _PosterZoomDialogState extends State<_PosterZoomDialog> {
+  final TransformationController _transformationController =
+      TransformationController();
+
+  @override
+  void dispose() {
+    _transformationController.dispose();
+    super.dispose();
+  }
+
+  void _toggleZoom() {
+    final currentScale = _transformationController.value.getMaxScaleOnAxis();
+    if (currentScale > 1.05) {
+      _transformationController.value = Matrix4.identity();
+    } else {
+      _transformationController.value = Matrix4.identity()..scale(2.2);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Dialog.fullscreen(
+      backgroundColor: Colors.black,
+      child: SafeArea(
+        child: Stack(
+          children: [
+            Center(
+              child: GestureDetector(
+                onDoubleTap: _toggleZoom,
+                child: InteractiveViewer(
+                  transformationController: _transformationController,
+                  minScale: 1.0,
+                  maxScale: 4.0,
+                  child: Image.network(
+                    widget.imageUrl,
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, __, ___) => const Padding(
+                      padding: EdgeInsets.all(24),
+                      child: Text(
+                        'No se pudo cargar el póster',
+                        style: TextStyle(color: Colors.white70),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              top: 12,
+              left: 16,
+              right: 16,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      widget.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Container(
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.14),
+                      shape: BoxShape.circle,
+                    ),
+                    child: IconButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      icon: const Icon(
+                        Icons.close_rounded,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const Positioned(
+              bottom: 18,
+              left: 0,
+              right: 0,
+              child: Center(
+                child: Text(
+                  'Pellizca o toca dos veces para hacer zoom',
+                  style: TextStyle(
+                    color: Colors.white70,
+                    fontSize: 12.5,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -248,7 +446,7 @@ class _ActorsByMovie extends ConsumerWidget {
     final actors = actorsByMovie[movieId]!;
 
     return SizedBox(
-      height: 270,
+      height: 292,
       child: ListView.builder(
         scrollDirection: Axis.horizontal,
         itemCount: actors.length,
@@ -268,7 +466,7 @@ class _ActorsByMovie extends ConsumerWidget {
                       borderRadius: BorderRadius.circular(20),
                       child: Image.network(
                         actor.profilePath,
-                        height: 180,
+                        height: 176,
                         width: 135,
                         fit: BoxFit.cover,
                       ),
@@ -281,15 +479,20 @@ class _ActorsByMovie extends ConsumerWidget {
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       fontWeight: FontWeight.w600,
+                      fontSize: 13,
+                      height: 1.2,
                       color: Color(0xFF0E172A),
                     ),
                   ),
+                  const SizedBox(height: 2),
                   Text(
                     actor.character ?? '',
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       fontWeight: FontWeight.w800,
+                      fontSize: 12.5,
+                      height: 1.2,
                       color: Color(0xFF132247),
                     ),
                   ),
@@ -384,11 +587,13 @@ class _CustomSliverAppBar extends ConsumerWidget {
         ),
       ],
       flexibleSpace: FlexibleSpaceBar(
-        titlePadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+        titlePadding: const EdgeInsets.only(left: 68, right: 64, bottom: 12),
         title: Text(
           movie.title,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
           style: const TextStyle(
-            fontSize: 20,
+            fontSize: 18,
             color: Colors.white,
             fontWeight: FontWeight.w800,
           ),

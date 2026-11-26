@@ -89,19 +89,26 @@ Para cada recomendación indica:
       final compatible = models.where((m) {
         final methods =
             (m['supportedGenerationMethods'] as List<dynamic>?) ?? [];
-        final name = (m['name'] as String?) ?? '';
+        final name = ((m['name'] as String?) ?? '').toLowerCase();
         return methods.contains('generateContent') &&
             name.contains('gemini') &&
             !name.contains('2.5') &&
             !name.contains('embedding') &&
-            !name.contains('image');
+            !name.contains('image') &&
+            !name.contains('exp');
       }).toList();
 
       if (compatible.isNotEmpty) {
         final preferred = compatible.firstWhere(
-          (m) => (m['name'] as String).contains('3.0-flash'),
+          (m) {
+            final n = ((m['name'] as String?) ?? '').toLowerCase();
+            return n.contains('3.0-flash') || n.contains('3-flash');
+          },
           orElse: () => compatible.firstWhere(
-            (m) => (m['name'] as String).contains('flash'),
+            (m) {
+              final n = ((m['name'] as String?) ?? '').toLowerCase();
+              return n.contains('flash') && !n.contains('lite');
+            },
             orElse: () => compatible.first,
           ),
         );
@@ -112,6 +119,13 @@ Para cada recomendación indica:
 
     _cachedModelPath = '/models/gemini-3.0-flash:generateContent';
     return _cachedModelPath!;
+  }
+
+  String? _extractPartialReply(String rawJson) {
+    final match = RegExp(r'"reply"\s*:\s*"([^"]*)').firstMatch(rawJson);
+    if (match == null) return null;
+    final extracted = match.group(1)?.trim() ?? '';
+    return extracted.isEmpty ? null : extracted;
   }
 
   Future<GeminiStructuredReply> sendMessage(
@@ -159,7 +173,7 @@ Para cada recomendación indica:
             'contents': contents,
             'generationConfig': {
               'temperature': 0.75,
-              'maxOutputTokens': 550,
+              'maxOutputTokens': 1400,
               'responseMimeType': 'application/json',
               'responseSchema': {
                 'type': 'OBJECT',
@@ -202,7 +216,22 @@ Para cada recomendación indica:
           );
         }
 
-        final decoded = jsonDecode(rawJson) as Map<String, dynamic>;
+        Map<String, dynamic> decoded;
+        try {
+          decoded = jsonDecode(rawJson) as Map<String, dynamic>;
+        } on FormatException {
+          if (attempt < maxRetries) {
+            continue;
+          }
+          final partial = _extractPartialReply(rawJson);
+          if (partial != null) {
+            return GeminiStructuredReply(text: partial);
+          }
+          return const GeminiStructuredReply(
+            text: 'No recibí respuesta del modelo. Intenta de nuevo.',
+          );
+        }
+
         final replyText = (decoded['reply'] ?? '').toString().trim();
         final rawRecs = (decoded['recommendations'] as List<dynamic>?) ?? [];
 

@@ -75,7 +75,26 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               GoRoute(
                 path: '/categories',
                 name: CategoriesScreen.name,
-                builder: (context, state) => const CategoriesScreen(),
+                builder: (context, state) {
+                  final extra = state.extra;
+                  String? initialGenreName;
+                  bool? initialIsMovies;
+                  int? requestId;
+
+                  if (extra is Map<String, dynamic>) {
+                    initialGenreName = extra['genreName'] as String?;
+                    initialIsMovies = extra['isMovies'] as bool?;
+                    requestId = extra['requestId'] as int?;
+                  }
+
+                  return CategoriesScreen(
+                    key: ValueKey(
+                      'cat_${requestId ?? 0}_${initialIsMovies ?? true}_${initialGenreName ?? ''}',
+                    ),
+                    initialGenreName: initialGenreName,
+                    initialIsMovies: initialIsMovies,
+                  );
+                },
               ),
             ],
           ),

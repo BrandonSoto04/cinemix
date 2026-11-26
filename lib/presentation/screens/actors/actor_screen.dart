@@ -22,6 +22,19 @@ class ActorScreenState extends ConsumerState<ActorScreen> {
     ref.read(actorDetailsProvider.notifier).loadActor(widget.actorId);
   }
 
+  void _openPhotoViewer(BuildContext context, ActorDetails actor) {
+    if (actor.profilePath.trim().isEmpty) return;
+
+    showDialog(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.94),
+      builder: (_) => _ActorPhotoZoomDialog(
+        imageUrl: actor.profilePath,
+        title: actor.name,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final ActorDetails? actor = ref.watch(actorDetailsProvider)[widget.actorId];
@@ -46,14 +59,18 @@ class ActorScreenState extends ConsumerState<ActorScreen> {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                FadeInLeft(
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(20),
-                    child: Image.network(
-                      actor.profilePath,
-                      width: 130,
-                      height: 185,
-                      fit: BoxFit.cover,
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => _openPhotoViewer(context, actor),
+                  child: FadeInLeft(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(20),
+                      child: Image.network(
+                        actor.profilePath,
+                        width: 130,
+                        height: 185,
+                        fit: BoxFit.cover,
+                      ),
                     ),
                   ),
                 ),
@@ -166,6 +183,122 @@ class ActorScreenState extends ConsumerState<ActorScreen> {
               ),
             ],
             const SizedBox(height: 30),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ActorPhotoZoomDialog extends StatefulWidget {
+  final String imageUrl;
+  final String title;
+
+  const _ActorPhotoZoomDialog({
+    required this.imageUrl,
+    required this.title,
+  });
+
+  @override
+  State<_ActorPhotoZoomDialog> createState() => _ActorPhotoZoomDialogState();
+}
+
+class _ActorPhotoZoomDialogState extends State<_ActorPhotoZoomDialog> {
+  final TransformationController _transformationController =
+      TransformationController();
+
+  @override
+  void dispose() {
+    _transformationController.dispose();
+    super.dispose();
+  }
+
+  void _toggleZoom() {
+    final currentScale = _transformationController.value.getMaxScaleOnAxis();
+    if (currentScale > 1.05) {
+      _transformationController.value = Matrix4.identity();
+    } else {
+      _transformationController.value = Matrix4.identity()..scale(2.2);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Dialog.fullscreen(
+      backgroundColor: Colors.black,
+      child: SafeArea(
+        child: Stack(
+          children: [
+            Center(
+              child: GestureDetector(
+                onDoubleTap: _toggleZoom,
+                child: InteractiveViewer(
+                  transformationController: _transformationController,
+                  minScale: 1.0,
+                  maxScale: 4.0,
+                  child: Image.network(
+                    widget.imageUrl,
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, __, ___) => const Padding(
+                      padding: EdgeInsets.all(24),
+                      child: Text(
+                        'No se pudo cargar la foto',
+                        style: TextStyle(color: Colors.white70),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              top: 12,
+              left: 16,
+              right: 16,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      widget.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Container(
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.14),
+                      shape: BoxShape.circle,
+                    ),
+                    child: IconButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      icon: const Icon(
+                        Icons.close_rounded,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const Positioned(
+              bottom: 18,
+              left: 0,
+              right: 0,
+              child: Center(
+                child: Text(
+                  'Pellizca o toca dos veces para hacer zoom',
+                  style: TextStyle(
+                    color: Colors.white70,
+                    fontSize: 12.5,
+                  ),
+                ),
+              ),
+            ),
           ],
         ),
       ),

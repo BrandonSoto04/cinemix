@@ -9,8 +9,14 @@ import 'package:go_router/go_router.dart';
 
 class CategoriesScreen extends ConsumerStatefulWidget {
   static const name = 'categories-screen';
+  final String? initialGenreName;
+  final bool? initialIsMovies;
 
-  const CategoriesScreen({super.key});
+  const CategoriesScreen({
+    super.key,
+    this.initialGenreName,
+    this.initialIsMovies,
+  });
 
   @override
   ConsumerState<CategoriesScreen> createState() => _CategoriesScreenState();
@@ -18,8 +24,10 @@ class CategoriesScreen extends ConsumerStatefulWidget {
 
 class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
   final ScrollController _scrollController = ScrollController();
-  bool _isMovies = true;
+  final ScrollController _genreChipsController = ScrollController();
+  late bool _isMovies;
   int? _selectedGenreId;
+  bool _appliedInitialGenre = false;
 
   static const Color _navyPrimary = Color(0xFF132247);
   static const Color _borderDark = Color(0xFF0E172A);
@@ -27,6 +35,8 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
   @override
   void initState() {
     super.initState();
+    _isMovies = widget.initialIsMovies ?? true;
+
     _scrollController.addListener(() {
       if (_scrollController.position.pixels + 300 >=
           _scrollController.position.maxScrollExtent) {
@@ -47,10 +57,12 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
   @override
   void dispose() {
     _scrollController.dispose();
+    _genreChipsController.dispose();
     super.dispose();
   }
 
   void _selectGenre(int genreId) {
+    if (!mounted) return;
     setState(() {
       _selectedGenreId = genreId;
     });
@@ -68,12 +80,68 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
     }
   }
 
+  void _scrollToGenreIndex(int index) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_genreChipsController.hasClients) return;
+      final offset = (index * 115.0).clamp(
+        0.0,
+        _genreChipsController.position.maxScrollExtent,
+      );
+      _genreChipsController.animateTo(
+        offset,
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOut,
+      );
+    });
+  }
+
   void _toggleMediaType(bool isMovies) {
     if (_isMovies == isMovies) return;
     setState(() {
       _isMovies = isMovies;
       _selectedGenreId = null;
+      _appliedInitialGenre = true;
     });
+  }
+
+  String _normalizeText(String input) {
+    return input
+        .trim()
+        .toLowerCase()
+        .replaceAll('á', 'a')
+        .replaceAll('é', 'e')
+        .replaceAll('í', 'i')
+        .replaceAll('ó', 'o')
+        .replaceAll('ú', 'u')
+        .replaceAll('ü', 'u')
+        .replaceAll('ñ', 'n');
+  }
+
+  List<GenreEntity> _sortedGenres(List<GenreEntity> genres) {
+    final copy = List<GenreEntity>.from(genres);
+    copy.sort(
+      (a, b) => _normalizeText(a.name).compareTo(_normalizeText(b.name)),
+    );
+    return copy;
+  }
+
+  int _matchGenreIndex(List<GenreEntity> genres, String? targetName) {
+    if (targetName == null || targetName.trim().isEmpty) return 0;
+    final normalizedTarget = _normalizeText(targetName);
+
+    for (int i = 0; i < genres.length; i++) {
+      if (_normalizeText(genres[i].name) == normalizedTarget) {
+        return i;
+      }
+    }
+    for (int i = 0; i < genres.length; i++) {
+      final gName = _normalizeText(genres[i].name);
+      if (gName.contains(normalizedTarget) ||
+          normalizedTarget.contains(gName)) {
+        return i;
+      }
+    }
+    return 0;
   }
 
   @override
@@ -164,21 +232,44 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
           error: (_, __) => const SliverFillRemaining(
             child: Center(child: Text('Error al cargar categorías')),
           ),
-          data: (List<GenreEntity> genres) {
-            if (genres.isEmpty) {
+          data: (List<GenreEntity> rawGenres) {
+            if (rawGenres.isEmpty) {
               return const SliverFillRemaining(
                 child: Center(child: Text('No hay categorías disponibles')),
               );
             }
 
-            final activeGenreId = _selectedGenreId ?? genres.first.id;
-            if (_selectedGenreId == null) {
-              Future.microtask(() => _selectGenre(activeGenreId));
+            final genres = _sortedGenres(rawGenres);
+
+            int targetId;
+            int targetIndex = 0;
+            if (_selectedGenreId != null) {
+              targetId = _selectedGenreId!;
+              final idx = genres.indexWhere((g) => g.id == targetId);
+              if (idx != -1) targetIndex = idx;
+            } else if (!_appliedInitialGenre && widget.initialGenreName != null) {
+              targetIndex = _matchGenreIndex(
+                genres,
+                widget.initialGenreName,
+              );
+              targetId = genres[targetIndex].id;
+              _appliedInitialGenre = true;
+              _selectedGenreId = targetId;
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                _selectGenre(targetId);
+                _scrollToGenreIndex(targetIndex);
+              });
+            } else {
+              targetId = genres.first.id;
+              _selectedGenreId = targetId;
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                _selectGenre(targetId);
+              });
             }
 
             final List<dynamic> items = _isMovies
-                ? (moviesMap[activeGenreId] ?? [])
-                : (tvShowsMap[activeGenreId] ?? []);
+                ? (moviesMap[targetId] ?? [])
+                : (tvShowsMap[targetId] ?? []);
 
             return SliverMainAxisGroup(
               slivers: [
@@ -186,6 +277,7 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
                   child: SizedBox(
                     height: 54,
                     child: ListView.separated(
+                      controller: _genreChipsController,
                       padding: const EdgeInsets.symmetric(
                         horizontal: 16,
                         vertical: 4,
@@ -195,7 +287,7 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
                       separatorBuilder: (_, __) => const SizedBox(width: 10),
                       itemBuilder: (context, index) {
                         final genre = genres[index];
-                        final isSelected = genre.id == activeGenreId;
+                        final isSelected = genre.id == targetId;
 
                         return FilterChip(
                           label: Text(genre.name),

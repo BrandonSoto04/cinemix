@@ -102,6 +102,7 @@ class HomeViewState extends ConsumerState<HomeView> {
                   MovieHorizontalListview(
                     movies: popularMovies,
                     title: 'Populares',
+                    subtitle: 'Desde siempre',
                     loadNextPage: () => ref
                         .read(popularMoviesProvider.notifier)
                         .loadNextPage(),
@@ -109,7 +110,7 @@ class HomeViewState extends ConsumerState<HomeView> {
                   MovieHorizontalListview(
                     movies: topRatedMovies,
                     title: 'Mejor calificadas',
-                    subtitle: 'Desde siempre',
+                    subtitle: 'De todos los tiempos',
                     loadNextPage: () => ref
                         .read(topRatedMoviesProvider.notifier)
                         .loadNextPage(),

@@ -161,6 +161,26 @@ class GeminiChatNotifier extends Notifier<GeminiChatState> {
     return unique;
   }
 
+  bool _isValidAiReply(GeminiStructuredReply structured) {
+    final clean = structured.text.trim();
+    if (clean.isEmpty) return false;
+
+    const nonValidMessages = [
+      'No pude generar una recomendación en este momento. Intenta reformular tu pregunta.',
+      'No recibí respuesta del modelo. Intenta de nuevo.',
+      'Gemini está tardando más de lo habitual en responder. Intenta de nuevo en unos momentos.',
+      'Gemini está teniendo mucha demanda en este momento. Espera unos segundos y vuelve a intentarlo.',
+      'Se alcanzó el límite de uso disponible para Gemini en este momento. Intenta de nuevo más tarde.',
+      'Ocurrió un error inesperado al procesar las recomendaciones.',
+      'Falta configurar GEMINI_API_KEY en tu archivo dotenv para activar el asistente.',
+    ];
+
+    if (nonValidMessages.contains(clean)) return false;
+    if (clean.startsWith('Error de conexión con Gemini:')) return false;
+
+    return true;
+  }
+
   Future<void> askGemini(String rawText) async {
     final text = rawText.trim();
     if (text.isEmpty || state.isTyping) return;
@@ -197,9 +217,11 @@ class GeminiChatNotifier extends Notifier<GeminiChatState> {
         .collection('ai_usage')
         .doc(dateKey);
 
+    int currentCount = 0;
+
     try {
       final snap = await usageDocRef.get();
-      final currentCount = (snap.data()?['count'] as num?)?.toInt() ?? 0;
+      currentCount = (snap.data()?['count'] as num?)?.toInt() ?? 0;
 
       if (currentCount >= dailyLimitPerUser) {
         state = state.copyWith(
@@ -216,21 +238,6 @@ class GeminiChatNotifier extends Notifier<GeminiChatState> {
         );
         return;
       }
-
-      await usageDocRef.set(
-        {
-          'count': FieldValue.increment(1),
-          'date': dateKey,
-          'updatedAt': FieldValue.serverTimestamp(),
-        },
-        SetOptions(merge: true),
-      );
-
-      final nextCount = currentCount + 1;
-      state = state.copyWith(
-        remainingQueries:
-            (dailyLimitPerUser - nextCount).clamp(0, dailyLimitPerUser),
-      );
     } catch (_) {
       state = state.copyWith(
         messages: [
@@ -251,7 +258,9 @@ class GeminiChatNotifier extends Notifier<GeminiChatState> {
         : updatedHistory;
 
     final structured = await _service.sendMessage(apiHistory);
-    final matchedItems = await _resolveSeedsInTmdb(structured.seeds);
+    final isValid = _isValidAiReply(structured);
+    final matchedItems =
+        isValid ? await _resolveSeedsInTmdb(structured.seeds) : <SearchResult>[];
 
     final aiMessage = GeminiChatMessage(
       text: structured.text,
@@ -259,10 +268,39 @@ class GeminiChatNotifier extends Notifier<GeminiChatState> {
       recommendations: matchedItems,
     );
 
-    state = state.copyWith(
-      messages: [...state.messages, aiMessage],
-      isTyping: false,
-    );
+    if (!isValid) {
+      state = state.copyWith(
+        messages: [...state.messages, aiMessage],
+        remainingQueries:
+            (dailyLimitPerUser - currentCount).clamp(0, dailyLimitPerUser),
+        isTyping: false,
+      );
+      return;
+    }
+
+    try {
+      await usageDocRef.set(
+        {
+          'count': FieldValue.increment(1),
+          'date': dateKey,
+          'updatedAt': FieldValue.serverTimestamp(),
+        },
+        SetOptions(merge: true),
+      );
+
+      final nextCount = currentCount + 1;
+      state = state.copyWith(
+        messages: [...state.messages, aiMessage],
+        remainingQueries:
+            (dailyLimitPerUser - nextCount).clamp(0, dailyLimitPerUser),
+        isTyping: false,
+      );
+    } catch (_) {
+      state = state.copyWith(
+        messages: [...state.messages, aiMessage],
+        isTyping: false,
+      );
+    }
   }
 
   void clearChat() {
