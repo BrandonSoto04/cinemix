@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:cinemix/domain/entities/search_result.dart';
 import 'package:cinemix/domain/repositories/search_repository.dart';
 import 'package:cinemix/infrastructure/services/gemini_chat_service.dart';
@@ -14,7 +15,7 @@ class GeminiChatState {
   const GeminiChatState({
     this.messages = const [],
     this.isTyping = false,
-    this.remainingQueries = GeminiChatNotifier.dailyLimitPerUser,
+    this.remainingQueries = GeminiChatNotifier.dailySharedLimit,
   });
 
   GeminiChatState copyWith({
@@ -40,11 +41,36 @@ final geminiChatProvider =
 );
 
 class GeminiChatNotifier extends Notifier<GeminiChatState> {
-  static const int dailyLimitPerUser = 15;
+  static const int dailySharedLimit = 15;
 
   late final GeminiChatService _service;
   late final SearchRepository _searchRepository;
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  final math.Random _random = math.Random();
+
+  static const Map<String, List<String>> _genreQueries = {
+    'accion': ['acción', 'misión', 'guerra', 'aventuras'],
+    'terror': ['terror', 'horror', 'miedo', 'paranormal'],
+    'comedia': ['comedia', 'risa', 'familia', 'locura'],
+    'suspenso': ['suspenso', 'thriller', 'misterio', 'crimen'],
+    'ciencia': ['ciencia ficción', 'espacio', 'futuro', 'galaxia'],
+    'romance': ['romance', 'amor', 'historia de amor', 'drama'],
+    'drama': ['drama', 'vida', 'historia', 'emoción'],
+    'animacion': ['animación', 'animada', 'pixar', 'disney'],
+    'serie': ['serie', 'temporada', 'drama', 'misterio'],
+    'series': ['serie', 'temporada', 'comedia', 'suspenso'],
+  };
+
+  static const List<String> _varietyFallbackQueries = [
+    'película',
+    'serie',
+    'acción',
+    'comedia',
+    'aventura',
+    'misterio',
+    'drama',
+    'fantasía',
+  ];
 
   List<GeminiChatMessage> _welcomeMessages() {
     return [
@@ -70,7 +96,7 @@ class GeminiChatNotifier extends Notifier<GeminiChatState> {
           state = GeminiChatState(
             messages: _welcomeMessages(),
             isTyping: false,
-            remainingQueries: dailyLimitPerUser,
+            remainingQueries: state.remainingQueries,
           );
           refreshRemainingQueries();
         }
@@ -79,7 +105,7 @@ class GeminiChatNotifier extends Notifier<GeminiChatState> {
         state = GeminiChatState(
           messages: _welcomeMessages(),
           isTyping: false,
-          remainingQueries: dailyLimitPerUser,
+          remainingQueries: dailySharedLimit,
         );
       }
     });
@@ -87,7 +113,7 @@ class GeminiChatNotifier extends Notifier<GeminiChatState> {
     Future.microtask(() => refreshRemainingQueries());
 
     return GeminiChatState(
-      remainingQueries: dailyLimitPerUser,
+      remainingQueries: dailySharedLimit,
       messages: _welcomeMessages(),
     );
   }
@@ -101,25 +127,141 @@ class GeminiChatNotifier extends Notifier<GeminiChatState> {
   }
 
   Future<void> refreshRemainingQueries() async {
-    final authState = ref.read(authProvider);
-    final userId = authState.user?.id.trim() ?? '';
-
-    if (authState.authStatus != AuthStatus.authenticated || userId.isEmpty) {
-      state = state.copyWith(remainingQueries: dailyLimitPerUser);
-      return;
-    }
-
     try {
       final snap = await _firestore
-          .collection('users')
-          .doc(userId)
-          .collection('ai_usage')
+          .collection('ai_global_usage')
           .doc(_todayKey())
           .get();
       final currentCount = (snap.data()?['count'] as num?)?.toInt() ?? 0;
-      final left = (dailyLimitPerUser - currentCount).clamp(0, dailyLimitPerUser);
+      final left = (dailySharedLimit - currentCount).clamp(0, dailySharedLimit);
       state = state.copyWith(remainingQueries: left);
     } catch (_) {}
+  }
+
+  String _normalizeText(String input) {
+    return input
+        .toLowerCase()
+        .replaceAll('á', 'a')
+        .replaceAll('é', 'e')
+        .replaceAll('í', 'i')
+        .replaceAll('ó', 'o')
+        .replaceAll('ú', 'u')
+        .replaceAll('ñ', 'n')
+        .trim();
+  }
+
+  List<String> _extractKeywords(String rawQuery) {
+    final normalized = _normalizeText(rawQuery);
+    const stopWords = {
+      'de',
+      'la',
+      'el',
+      'los',
+      'las',
+      'un',
+      'una',
+      'unos',
+      'unas',
+      'para',
+      'por',
+      'que',
+      'con',
+      'sin',
+      'mas',
+      'más',
+      'algo',
+      'pelicula',
+      'peliculas',
+      'peli',
+      'pelis',
+      'serie',
+      'series',
+      'recomiendame',
+      'recomienda',
+      'quiero',
+      'ver',
+      'dame',
+      'otras',
+      'opciones',
+      'distintas',
+      'buenas',
+      'mejor',
+      'hoy',
+    };
+
+    final words = normalized
+        .replaceAll(RegExp(r'[^a-z0-9\s]'), ' ')
+        .split(RegExp(r'\s+'))
+        .where((w) => w.length >= 2 && !stopWords.contains(w))
+        .toList();
+
+    return words.take(3).toList();
+  }
+
+  Future<List<SearchResult>> _buildFallbackRecommendations(
+    String userQuery,
+  ) async {
+    final normalized = _normalizeText(userQuery);
+    final keywords = _extractKeywords(userQuery);
+
+    String? matchedGenreKey;
+    for (final entry in _genreQueries.entries) {
+      final keyNorm = _normalizeText(entry.key);
+      if (normalized.contains(keyNorm) ||
+          keywords.any((k) => keyNorm.contains(k) || k.contains(keyNorm))) {
+        matchedGenreKey = entry.key;
+        break;
+      }
+    }
+
+    final candidateQueries = <String>[];
+    if (userQuery.trim().length >= 2) {
+      candidateQueries.add(userQuery.trim());
+    }
+    if (matchedGenreKey != null) {
+      final extraTerms =
+          List<String>.from(_genreQueries[matchedGenreKey]!)..shuffle(_random);
+      candidateQueries.addAll(extraTerms.take(2));
+    } else if (keywords.isNotEmpty) {
+      candidateQueries.addAll(keywords);
+    }
+
+    final shuffledVariety = List<String>.from(_varietyFallbackQueries)
+      ..shuffle(_random);
+    candidateQueries.addAll(shuffledVariety.take(2));
+
+    final bool wantsTvOnly =
+        normalized.contains('serie') || normalized.contains('anime');
+    final bool wantsMovieOnly =
+        normalized.contains('pelicula') || normalized.contains('peli');
+
+    final collected = <SearchResult>[];
+    final seen = <String>{};
+
+    for (final q in candidateQueries) {
+      try {
+        final rawResults = await _searchRepository.searchMulti(q);
+        final filtered = rawResults.where((r) {
+          if (r.mediaType != 'movie' && r.mediaType != 'tv') return false;
+          if (wantsTvOnly && r.mediaType != 'tv') return false;
+          if (wantsMovieOnly && r.mediaType != 'movie') return false;
+          return true;
+        }).toList()
+          ..shuffle(_random);
+
+        for (final item in filtered) {
+          final idKey = '${item.mediaType}_${item.id}';
+          if (seen.add(idKey)) {
+            collected.add(item);
+            if (collected.length >= 4) break;
+          }
+        }
+        if (collected.length >= 4) break;
+      } catch (_) {}
+    }
+
+    collected.shuffle(_random);
+    return collected.take(4).toList();
   }
 
   Future<List<SearchResult>> _resolveSeedsInTmdb(
@@ -161,26 +303,6 @@ class GeminiChatNotifier extends Notifier<GeminiChatState> {
     return unique;
   }
 
-  bool _isValidAiReply(GeminiStructuredReply structured) {
-    final clean = structured.text.trim();
-    if (clean.isEmpty) return false;
-
-    const nonValidMessages = [
-      'No pude generar una recomendación en este momento. Intenta reformular tu pregunta.',
-      'No recibí respuesta del modelo. Intenta de nuevo.',
-      'Gemini está tardando más de lo habitual en responder. Intenta de nuevo en unos momentos.',
-      'Gemini está teniendo mucha demanda en este momento. Espera unos segundos y vuelve a intentarlo.',
-      'Se alcanzó el límite de uso disponible para Gemini en este momento. Intenta de nuevo más tarde.',
-      'Ocurrió un error inesperado al procesar las recomendaciones.',
-      'Falta configurar GEMINI_API_KEY en tu archivo dotenv para activar el asistente.',
-    ];
-
-    if (nonValidMessages.contains(clean)) return false;
-    if (clean.startsWith('Error de conexión con Gemini:')) return false;
-
-    return true;
-  }
-
   Future<void> askGemini(String rawText) async {
     final text = rawText.trim();
     if (text.isEmpty || state.isTyping) return;
@@ -197,7 +319,7 @@ class GeminiChatNotifier extends Notifier<GeminiChatState> {
           ...updatedHistory,
           GeminiChatMessage(
             text:
-                'Inicia sesión en tu cuenta de CineMix para usar el asistente con tu límite diario de consultas.',
+                'Inicia sesión en tu cuenta de CineMix para usar el asistente con el límite diario de $dailySharedLimit consultas.',
             isUser: false,
           ),
         ],
@@ -211,11 +333,7 @@ class GeminiChatNotifier extends Notifier<GeminiChatState> {
     );
 
     final dateKey = _todayKey();
-    final usageDocRef = _firestore
-        .collection('users')
-        .doc(userId)
-        .collection('ai_usage')
-        .doc(dateKey);
+    final usageDocRef = _firestore.collection('ai_global_usage').doc(dateKey);
 
     int currentCount = 0;
 
@@ -223,15 +341,20 @@ class GeminiChatNotifier extends Notifier<GeminiChatState> {
       final snap = await usageDocRef.get();
       currentCount = (snap.data()?['count'] as num?)?.toInt() ?? 0;
 
-      if (currentCount >= dailyLimitPerUser) {
+      if (currentCount >= dailySharedLimit) {
+        final fallbackCards = await _buildFallbackRecommendations(text);
+        final fallbackText = fallbackCards.isNotEmpty
+            ? 'Se agotó el límite diario de $dailySharedLimit consultas de CineMix AI. Por el momento no puedo generar respuestas nuevas, pero aquí tienes opciones del catálogo para seguir explorando:'
+            : 'Se agotó el límite diario de $dailySharedLimit consultas de CineMix AI. El contador se restablecerá mañana.';
+
         state = state.copyWith(
           remainingQueries: 0,
           messages: [
             ...state.messages,
             GeminiChatMessage(
-              text:
-                  'Ya alcanzaste tu límite de $dailyLimitPerUser consultas diarias con CineMix AI. Tu contador se reiniciará mañana.',
+              text: fallbackText,
               isUser: false,
+              recommendations: fallbackCards,
             ),
           ],
           isTyping: false,
@@ -239,13 +362,16 @@ class GeminiChatNotifier extends Notifier<GeminiChatState> {
         return;
       }
     } catch (_) {
+      final fallbackCards = await _buildFallbackRecommendations(text);
       state = state.copyWith(
         messages: [
           ...state.messages,
           GeminiChatMessage(
-            text:
-                'No pude verificar tu límite diario en este momento. Revisa tu conexión e inténtalo de nuevo.',
+            text: fallbackCards.isNotEmpty
+                ? 'Por el momento no puedo generar respuestas nuevas con Gemini, pero aquí tienes sugerencias variadas del catálogo:'
+                : 'No pude verificar el límite diario en este momento. Revisa tu conexión e inténtalo de nuevo.',
             isUser: false,
+            recommendations: fallbackCards,
           ),
         ],
         isTyping: false,
@@ -258,25 +384,36 @@ class GeminiChatNotifier extends Notifier<GeminiChatState> {
         : updatedHistory;
 
     final structured = await _service.sendMessage(apiHistory);
-    final isValid = _isValidAiReply(structured);
-    final matchedItems =
-        isValid ? await _resolveSeedsInTmdb(structured.seeds) : <SearchResult>[];
 
+    if (structured.quotaOrRateLimited || structured.seeds.isEmpty) {
+      final fallbackCards = await _buildFallbackRecommendations(text);
+      final bulletLines = fallbackCards.isEmpty
+          ? ''
+          : '\n\n${fallbackCards.map((item) => '• ${item.title} (${item.mediaType == 'tv' ? 'Serie' : 'Película'})').join('\n')}';
+
+      final fallbackMessage = GeminiChatMessage(
+        text: fallbackCards.isNotEmpty
+            ? 'Por el momento no puedo generar respuestas nuevas con Gemini, pero aquí tienes sugerencias variadas según lo que buscas:$bulletLines'
+            : 'Por el momento no puedo generar respuestas nuevas con Gemini. Intenta con otra palabra clave o vuelve más tarde.',
+        isUser: false,
+        recommendations: fallbackCards,
+      );
+
+      state = state.copyWith(
+        messages: [...state.messages, fallbackMessage],
+        remainingQueries:
+            (dailySharedLimit - currentCount).clamp(0, dailySharedLimit),
+        isTyping: false,
+      );
+      return;
+    }
+
+    final matchedItems = await _resolveSeedsInTmdb(structured.seeds);
     final aiMessage = GeminiChatMessage(
       text: structured.text,
       isUser: false,
       recommendations: matchedItems,
     );
-
-    if (!isValid) {
-      state = state.copyWith(
-        messages: [...state.messages, aiMessage],
-        remainingQueries:
-            (dailyLimitPerUser - currentCount).clamp(0, dailyLimitPerUser),
-        isTyping: false,
-      );
-      return;
-    }
 
     try {
       await usageDocRef.set(
@@ -292,7 +429,7 @@ class GeminiChatNotifier extends Notifier<GeminiChatState> {
       state = state.copyWith(
         messages: [...state.messages, aiMessage],
         remainingQueries:
-            (dailyLimitPerUser - nextCount).clamp(0, dailyLimitPerUser),
+            (dailySharedLimit - nextCount).clamp(0, dailySharedLimit),
         isTyping: false,
       );
     } catch (_) {

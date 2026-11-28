@@ -32,10 +32,12 @@ class GeminiRecommendationSeed {
 class GeminiStructuredReply {
   final String text;
   final List<GeminiRecommendationSeed> seeds;
+  final bool quotaOrRateLimited;
 
   const GeminiStructuredReply({
     required this.text,
     this.seeds = const [],
+    this.quotaOrRateLimited = false,
   });
 }
 
@@ -137,6 +139,7 @@ Para cada recomendación indica:
       return const GeminiStructuredReply(
         text:
             'Falta configurar GEMINI_API_KEY en tu archivo dotenv para activar el asistente.',
+        quotaOrRateLimited: true,
       );
     }
 
@@ -204,6 +207,7 @@ Para cada recomendación indica:
           return const GeminiStructuredReply(
             text:
                 'No pude generar una recomendación en este momento. Intenta reformular tu pregunta.',
+            quotaOrRateLimited: true,
           );
         }
 
@@ -213,6 +217,7 @@ Para cada recomendación indica:
         if (rawJson.isEmpty) {
           return const GeminiStructuredReply(
             text: 'No recibí respuesta del modelo. Intenta de nuevo.',
+            quotaOrRateLimited: true,
           );
         }
 
@@ -229,6 +234,7 @@ Para cada recomendación indica:
           }
           return const GeminiStructuredReply(
             text: 'No recibí respuesta del modelo. Intenta de nuevo.',
+            quotaOrRateLimited: true,
           );
         }
 
@@ -249,7 +255,7 @@ Para cada recomendación indica:
 
         final summaryLines = seeds.isEmpty
             ? ''
-            : '\n\n${seeds.map((s) => '• ${s.title} (${s.year}): ${s.reason}').join('\n')}';
+            : '\n\n${seeds.map((s) => '•${s.title} (${s.year}):${s.reason}').join('\n')}';
 
         return GeminiStructuredReply(
           text:
@@ -275,43 +281,36 @@ Para cada recomendación indica:
           continue;
         }
 
-        if (isTimeout) {
-          return const GeminiStructuredReply(
-            text:
-                'Gemini está tardando más de lo habitual en responder. Intenta de nuevo en unos momentos.',
-          );
-        }
-
-        if (isOverloaded) {
-          return const GeminiStructuredReply(
-            text:
-                'Gemini está teniendo mucha demanda en este momento. Espera unos segundos y vuelve a intentarlo.',
-          );
-        }
-
         if (statusCode == 429 ||
             lowerMsg.contains('quota') ||
-            lowerMsg.contains('exceeded')) {
+            lowerMsg.contains('exceeded') ||
+            isOverloaded ||
+            isTimeout) {
           return const GeminiStructuredReply(
             text:
-                'Se alcanzó el límite de uso disponible para Gemini en este momento. Intenta de nuevo más tarde.',
+                'Por el momento no puedo generar respuestas nuevas con Gemini. Aquí tienes sugerencias variadas del catálogo:',
+            quotaOrRateLimited: true,
           );
         }
 
         return GeminiStructuredReply(
           text:
-              'Error de conexión con Gemini: ${serverMsg.isNotEmpty ? serverMsg : (e.message ?? 'verifica tu internet o API Key')}',
+              'Por el momento no puedo generar respuestas nuevas con Gemini. Aquí tienes sugerencias variadas del catálogo:',
+          quotaOrRateLimited: true,
         );
       } catch (_) {
         return const GeminiStructuredReply(
-          text: 'Ocurrió un error inesperado al procesar las recomendaciones.',
+          text:
+              'Por el momento no puedo generar respuestas nuevas con Gemini. Aquí tienes sugerencias variadas del catálogo:',
+          quotaOrRateLimited: true,
         );
       }
     }
 
     return const GeminiStructuredReply(
       text:
-          'Gemini está teniendo mucha demanda en este momento. Espera unos segundos y vuelve a intentarlo.',
+          'Por el momento no puedo generar respuestas nuevas con Gemini. Aquí tienes sugerencias variadas del catálogo:',
+      quotaOrRateLimited: true,
     );
   }
 }
