@@ -19,6 +19,62 @@ class ActorMovieDbDatasource extends ActorsDatasource {
     ),
   );
 
+  static const List<String> _spanishMonths = [
+    'enero',
+    'febrero',
+    'marzo',
+    'abril',
+    'mayo',
+    'junio',
+    'julio',
+    'agosto',
+    'septiembre',
+    'octubre',
+    'noviembre',
+    'diciembre',
+  ];
+
+  String _formatSpanishDate(String? rawDate) {
+    if (rawDate == null || rawDate.trim().isEmpty) return '';
+    final parsed = DateTime.tryParse(rawDate.trim());
+    if (parsed == null) return rawDate.trim();
+    final monthName = _spanishMonths[parsed.month - 1];
+    return '${parsed.day} de $monthName de ${parsed.year}';
+  }
+
+  String _mapDepartmentToSpanish(String? rawDepartment, int? gender) {
+    final normalized = (rawDepartment ?? '').trim().toLowerCase();
+
+    if (normalized == 'acting') {
+      if (gender == 1) return 'Actriz';
+      if (gender == 2) return 'Actor';
+      return 'Actuación';
+    }
+
+    switch (normalized) {
+      case 'directing':
+        return 'Dirección';
+      case 'writing':
+        return 'Guion';
+      case 'production':
+        return 'Producción';
+      case 'editing':
+        return 'Edición';
+      case 'sound':
+        return 'Sonido';
+      case 'camera':
+        return 'Fotografía';
+      case 'art':
+        return 'Dirección de arte';
+      case 'costume & make-up':
+        return 'Vestuario y maquillaje';
+      default:
+        return (rawDepartment != null && rawDepartment.trim().isNotEmpty)
+            ? rawDepartment.trim()
+            : 'Actuación';
+    }
+  }
+
   @override
   Future<List<Actor>> getActorsByMovie(String movieId) async {
     final response = await dio.get('/movie/$movieId/credits');
@@ -66,6 +122,14 @@ class ActorMovieDbDatasource extends ActorsDatasource {
     }).toList();
 
     final profilePath = personData['profile_path'] ?? '';
+    final gender = personData['gender'] is int
+        ? personData['gender'] as int
+        : int.tryParse('${personData['gender'] ?? ''}');
+
+    final rawBirthday = personData['birthday']?.toString();
+    final rawDeathday = personData['deathday']?.toString();
+    final formattedBirthday = _formatSpanishDate(rawBirthday);
+    final formattedDeathday = _formatSpanishDate(rawDeathday);
 
     return ActorDetails(
       id: personData['id'],
@@ -77,9 +141,13 @@ class ActorMovieDbDatasource extends ActorsDatasource {
       profilePath: profilePath.isNotEmpty
           ? 'https://image.tmdb.org/t/p/w500$profilePath'
           : 'https://st3.depositphotos.com/4111759/13425/v/600/depositphotos_134255710-stock-illustration-avatar-vector-male-profile-gray.jpg',
-      birthday: personData['birthday'],
+      birthday: formattedBirthday.isNotEmpty ? formattedBirthday : null,
+      deathday: formattedDeathday.isNotEmpty ? formattedDeathday : null,
       placeOfBirth: personData['place_of_birth'],
-      knownForDepartment: personData['known_for_department'] ?? 'Actuación',
+      knownForDepartment: _mapDepartmentToSpanish(
+        personData['known_for_department']?.toString(),
+        gender,
+      ),
       credits: credits,
     );
   }

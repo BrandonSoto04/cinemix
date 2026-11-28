@@ -46,6 +46,8 @@ class ActorScreenState extends ConsumerState<ActorScreen> {
     }
 
     final textStyle = Theme.of(context).textTheme;
+    final birth = actor.birthday?.trim() ?? '';
+    final death = actor.deathday?.trim() ?? '';
 
     return Scaffold(
       appBar: AppBar(
@@ -57,7 +59,7 @@ class ActorScreenState extends ConsumerState<ActorScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 GestureDetector(
                   behavior: HitTestBehavior.opaque,
@@ -78,6 +80,7 @@ class ActorScreenState extends ConsumerState<ActorScreen> {
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Text(
                         actor.name,
@@ -90,10 +93,17 @@ class ActorScreenState extends ConsumerState<ActorScreen> {
                         label: Text(actor.knownForDepartment),
                         visualDensity: VisualDensity.compact,
                       ),
-                      if (actor.birthday != null) ...[
+                      if (birth.isNotEmpty) ...[
                         const SizedBox(height: 6),
                         Text(
-                          'Nacimiento: ${actor.birthday}',
+                          'Nacimiento: $birth',
+                          style: textStyle.bodySmall,
+                        ),
+                      ],
+                      if (death.isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          'Fallecimiento: $death',
                           style: textStyle.bodySmall,
                         ),
                       ],
@@ -128,7 +138,7 @@ class ActorScreenState extends ConsumerState<ActorScreen> {
               ),
               const SizedBox(height: 12),
               SizedBox(
-                height: 250,
+                height: 268,
                 child: ListView.builder(
                   scrollDirection: Axis.horizontal,
                   itemCount: actor.credits.length,
@@ -174,6 +184,26 @@ class ActorScreenState extends ConsumerState<ActorScreen> {
                                 overflow: TextOverflow.ellipsis,
                                 style: textStyle.bodySmall,
                               ),
+                            if (credit.voteAverage > 0) ...[
+                              const SizedBox(height: 2),
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(
+                                    Icons.star_rounded,
+                                    size: 14,
+                                    color: Color(0xFFD97706),
+                                  ),
+                                  const SizedBox(width: 2),
+                                  Text(
+                                    credit.voteAverage.toStringAsFixed(1),
+                                    style: textStyle.bodySmall?.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
                           ],
                         ),
                       ),

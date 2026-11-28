@@ -6,6 +6,7 @@ import 'package:cinemix/presentation/screens/categories/categories_screen.dart';
 import 'package:cinemix/presentation/screens/favorites/favorites_screen.dart';
 import 'package:cinemix/presentation/screens/movies/home_screen.dart';
 import 'package:cinemix/presentation/screens/movies/movie_screen.dart';
+import 'package:cinemix/presentation/screens/search/search_screen.dart';
 import 'package:cinemix/presentation/screens/tv_shows/tv_show_screen.dart';
 import 'package:cinemix/presentation/screens/tv_shows/tv_shows_screen.dart';
 import 'package:flutter/material.dart';
@@ -109,6 +110,41 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             ],
           ),
         ],
+      ),
+      GoRoute(
+        path: '/search',
+        name: SearchScreen.name,
+        builder: (context, state) => const SearchScreen(),
+      ),
+      GoRoute(
+        path: '/category-explorer',
+        name: 'category-explorer-screen',
+        builder: (context, state) {
+          final extra = state.extra;
+          String? initialGenreName;
+          bool? initialIsMovies;
+          int? requestId;
+
+          if (extra is Map<String, dynamic>) {
+            initialGenreName = extra['genreName'] as String?;
+            initialIsMovies = extra['isMovies'] as bool?;
+            requestId = extra['requestId'] as int?;
+          }
+
+          return Scaffold(
+            body: SafeArea(
+              child: CategoriesScreen(
+                key: ValueKey(
+                  'cat_push_${requestId ?? 0}_${initialIsMovies ?? true}_${initialGenreName ?? ''}',
+                ),
+                initialGenreName: initialGenreName,
+                initialIsMovies: initialIsMovies,
+                initialRequestId: requestId,
+                showBackButton: true,
+              ),
+            ),
+          );
+        },
       ),
       GoRoute(
         path: '/movie/:id',

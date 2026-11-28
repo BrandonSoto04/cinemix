@@ -12,12 +12,14 @@ class CategoriesScreen extends ConsumerStatefulWidget {
   final String? initialGenreName;
   final bool? initialIsMovies;
   final int? initialRequestId;
+  final bool showBackButton;
 
   const CategoriesScreen({
     super.key,
     this.initialGenreName,
     this.initialIsMovies,
     this.initialRequestId,
+    this.showBackButton = false,
   });
 
   @override
@@ -149,8 +151,6 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
         return;
       }
 
-      // Si el chip aún no se ha montado porque está fuera del viewport actual,
-      // hacemos un acercamiento estimado y reintentamos hasta que exista su context.
       final estimatedOffset = (index * 110.0).clamp(
         0.0,
         _genreChipsController.position.maxScrollExtent,
@@ -235,24 +235,60 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
         ),
         SliverToBoxAdapter(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  'Categorías',
-                  style: textStyles.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w900,
-                    color: _borderDark,
+                Flexible(
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (widget.showBackButton) ...[
+                        IconButton(
+                          onPressed: () {
+                            if (context.canPop()) {
+                              context.pop();
+                            } else {
+                              context.go('/');
+                            }
+                          },
+                          icon: const Icon(
+                            Icons.arrow_back_rounded,
+                            color: _borderDark,
+                          ),
+                          visualDensity: VisualDensity.compact,
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(),
+                          tooltip: 'Regresar',
+                        ),
+                        const SizedBox(width: 6),
+                      ],
+                      Flexible(
+                        child: Text(
+                          'Categorías',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: textStyles.titleLarge?.copyWith(
+                            fontWeight: FontWeight.w900,
+                            color: _borderDark,
+                            fontSize: widget.showBackButton ? 18 : null,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
+                const SizedBox(width: 8),
                 SegmentedButton<bool>(
                   showSelectedIcon: false,
                   style: ButtonStyle(
                     visualDensity: VisualDensity.compact,
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    padding: const WidgetStatePropertyAll(
-                      EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    padding: WidgetStatePropertyAll(
+                      EdgeInsets.symmetric(
+                        horizontal: widget.showBackButton ? 9 : 14,
+                        vertical: 9,
+                      ),
                     ),
                     backgroundColor: WidgetStateProperty.resolveWith((states) {
                       if (states.contains(WidgetState.selected)) {
@@ -269,20 +305,29 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
                     side: const WidgetStatePropertyAll(
                       BorderSide(color: _borderDark, width: 2.0),
                     ),
-                    textStyle: const WidgetStatePropertyAll(
-                      TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+                    textStyle: WidgetStatePropertyAll(
+                      TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: widget.showBackButton ? 12 : 13,
+                      ),
                     ),
                   ),
-                  segments: const [
+                  segments: [
                     ButtonSegment<bool>(
                       value: true,
-                      label: Text('Películas'),
-                      icon: Icon(Icons.movie_outlined, size: 17),
+                      label: const Text('Películas'),
+                      icon: Icon(
+                        Icons.movie_outlined,
+                        size: widget.showBackButton ? 15 : 17,
+                      ),
                     ),
                     ButtonSegment<bool>(
                       value: false,
-                      label: Text('TV Shows'),
-                      icon: Icon(Icons.live_tv_outlined, size: 17),
+                      label: const Text('TV Shows'),
+                      icon: Icon(
+                        Icons.live_tv_outlined,
+                        size: widget.showBackButton ? 15 : 17,
+                      ),
                     ),
                   ],
                   selected: {_isMovies},

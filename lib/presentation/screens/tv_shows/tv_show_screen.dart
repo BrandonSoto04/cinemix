@@ -219,8 +219,8 @@ class _TvShowDetail extends ConsumerWidget {
               ...tvShow.genreIds.map(
                 (genre) => InkWell(
                   borderRadius: BorderRadius.circular(999),
-                  onTap: () => context.go(
-                    '/categories',
+                  onTap: () => context.push(
+                    '/category-explorer',
                     extra: {
                       'genreName': genre,
                       'isMovies': false,
@@ -390,9 +390,9 @@ class _ActorsByTvShow extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final actorsByTv = ref.watch(actorsByTvShowProvider);
+    final actorsByTvShow = ref.watch(actorsByTvShowProvider);
 
-    if (actorsByTv[tvId] == null) {
+    if (actorsByTvShow[tvId] == null) {
       return const Center(
         child: Padding(
           padding: EdgeInsets.all(16.0),
@@ -401,7 +401,7 @@ class _ActorsByTvShow extends ConsumerWidget {
       );
     }
 
-    final actors = actorsByTv[tvId]!;
+    final actors = actorsByTvShow[tvId]!;
 
     return SizedBox(
       height: 292,
@@ -566,7 +566,11 @@ class _CustomTvSliverAppBar extends ConsumerWidget {
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
-                    colors: [Colors.transparent, Colors.black87, Colors.black],
+                    colors: [
+                      Colors.transparent,
+                      Colors.black87,
+                      Colors.black,
+                    ],
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
                     stops: [0.0, 0.9, 1.0],

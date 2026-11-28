@@ -261,8 +261,8 @@ class _MovieDetail extends ConsumerWidget {
               ...movie.genreIds.map(
                 (genre) => InkWell(
                   borderRadius: BorderRadius.circular(999),
-                  onTap: () => context.go(
-                    '/categories',
+                  onTap: () => context.push(
+                    '/category-explorer',
                     extra: {
                       'genreName': genre,
                       'isMovies': true,

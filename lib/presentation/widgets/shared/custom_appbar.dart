@@ -1,15 +1,12 @@
-import 'package:cinemix/domain/entities/search_result.dart';
-import 'package:cinemix/presentation/delegates/search_multi_delegate.dart';
-import 'package:cinemix/presentation/providers/search/search_provider.dart';
 import 'package:cinemix/presentation/widgets/shared/user_profile_menu.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
-class CustomAppbar extends ConsumerWidget {
+class CustomAppbar extends StatelessWidget {
   const CustomAppbar({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final titleStyle = Theme.of(context).textTheme.titleLarge?.copyWith(
           fontWeight: FontWeight.w900,
@@ -62,21 +59,7 @@ class CustomAppbar extends ConsumerWidget {
           Align(
             alignment: Alignment.centerRight,
             child: IconButton(
-              onPressed: () {
-                final searchedResults = ref.read(searchedResultsProvider);
-                final searchQuery = ref.read(searchQueryProvider);
-
-                showSearch<SearchResult?>(
-                  query: searchQuery,
-                  context: context,
-                  delegate: SearchMultiDelegate(
-                    initialResults: searchedResults,
-                    searchMulti: ref
-                        .read(searchedResultsProvider.notifier)
-                        .searchByQuery,
-                  ),
-                );
-              },
+              onPressed: () => context.push('/search'),
               icon: const Icon(
                 Icons.search_rounded,
                 size: 32,

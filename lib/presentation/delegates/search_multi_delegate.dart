@@ -11,9 +11,11 @@ class SearchMultiDelegate extends SearchDelegate<SearchResult?> {
   List<SearchResult> initialResults;
 
   StreamController<List<SearchResult>> debouncedResults =
-      StreamController.broadcast();
-  StreamController<bool> isLoadingStream = StreamController.broadcast();
+      StreamController<List<SearchResult>>.broadcast();
+  StreamController<bool> isLoadingStream = StreamController<bool>.broadcast();
   Timer? _debounceTimer;
+  bool _isClosing = false;
+  BuildContext? _activeBodyContext;
 
   static const Color _bgLightBlue = Color(0xFFEEF3FB);
   static const Color _navyPrimary = Color(0xFF132247);
@@ -60,67 +62,120 @@ class SearchMultiDelegate extends SearchDelegate<SearchResult?> {
     );
   }
 
+  void _ensureStreamsOpen() {
+    if (debouncedResults.isClosed) {
+      debouncedResults = StreamController<List<SearchResult>>.broadcast();
+    }
+    if (isLoadingStream.isClosed) {
+      isLoadingStream = StreamController<bool>.broadcast();
+    }
+  }
+
   void clearStreams() {
+    _debounceTimer?.cancel();
     if (!debouncedResults.isClosed) debouncedResults.close();
     if (!isLoadingStream.isClosed) isLoadingStream.close();
   }
 
+  void _closeSearch(BuildContext context) {
+    if (_isClosing) return;
+    _isClosing = true;
+    FocusManager.instance.primaryFocus?.unfocus();
+    clearStreams();
+    close(context, null);
+  }
+
   void _onQueryChanged(String query) {
+    if (_isClosing) return;
+    _ensureStreamsOpen();
     if (!isLoadingStream.isClosed) isLoadingStream.add(true);
 
     if (_debounceTimer?.isActive ?? false) _debounceTimer!.cancel();
 
     _debounceTimer = Timer(const Duration(milliseconds: 450), () async {
+      if (_isClosing) return;
       final results = await searchMulti(query);
+      if (_isClosing) return;
       initialResults = results;
+      _ensureStreamsOpen();
       if (!debouncedResults.isClosed) {
         debouncedResults.add(results);
+      }
+      if (!isLoadingStream.isClosed) {
         isLoadingStream.add(false);
       }
     });
   }
 
   Widget _buildResultsAndSuggestions() {
-    return ColoredBox(
-      color: _bgLightBlue,
-      child: StreamBuilder<List<SearchResult>>(
-        initialData: initialResults,
-        stream: debouncedResults.stream,
-        builder: (context, snapshot) {
-          final results = snapshot.data ?? [];
+    _ensureStreamsOpen();
 
-          if (results.isEmpty && query.isNotEmpty) {
-            return const Center(
-              child: Text(
-                'No se encontraron películas, series o actores',
-                style: TextStyle(
-                  color: _borderDark,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 15,
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        final targetContext = WidgetsBinding
+                .instance.focusManager.primaryFocus?.context ??
+            _activeBodyContext;
+        if (targetContext != null && targetContext.mounted) {
+          final navigator = Navigator.of(targetContext);
+          if (navigator.canPop()) {
+            _debounceTimer?.cancel();
+            FocusManager.instance.primaryFocus?.unfocus();
+            navigator.pop(null);
+          }
+        }
+      },
+      child: ColoredBox(
+        color: _bgLightBlue,
+        child: StreamBuilder<List<SearchResult>>(
+          initialData: initialResults,
+          stream: debouncedResults.stream,
+          builder: (context, snapshot) {
+            _activeBodyContext = context;
+            final results = snapshot.data ?? [];
+
+            if (results.isEmpty && query.isNotEmpty) {
+              return const Center(
+                child: Text(
+                  'No se encontraron películas, series o actores',
+                  style: TextStyle(
+                    color: _borderDark,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 15,
+                  ),
                 ),
+              );
+            }
+
+            return ListView.builder(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              itemCount: results.length,
+              itemBuilder: (context, index) => _SearchItem(
+                item: results[index],
+                onSelected: (itemContext, selectedItem) {
+                  FocusManager.instance.primaryFocus?.unfocus();
+                  if (selectedItem.mediaType == 'movie') {
+                    itemContext.push('/movie/${selectedItem.id}');
+                  } else if (selectedItem.mediaType == 'tv') {
+                    itemContext.push('/tv/${selectedItem.id}');
+                  } else if (selectedItem.mediaType == 'person') {
+                    itemContext.push('/actor/${selectedItem.id}');
+                  }
+                },
               ),
             );
-          }
-
-          return ListView.builder(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            itemCount: results.length,
-            itemBuilder: (context, index) => _SearchItem(
-              item: results[index],
-              onSelected: (context, selectedItem) {
-                if (selectedItem.mediaType == 'movie') {
-                  context.push('/movie/${selectedItem.id}');
-                } else if (selectedItem.mediaType == 'tv') {
-                  context.push('/tv/${selectedItem.id}');
-                } else if (selectedItem.mediaType == 'person') {
-                  context.push('/actor/${selectedItem.id}');
-                }
-              },
-            ),
-          );
-        },
+          },
+        ),
       ),
     );
+  }
+
+  @override
+  void dispose() {
+    _isClosing = true;
+    clearStreams();
+    super.dispose();
   }
 
   @override
@@ -128,6 +183,8 @@ class SearchMultiDelegate extends SearchDelegate<SearchResult?> {
 
   @override
   List<Widget>? buildActions(BuildContext context) {
+    _ensureStreamsOpen();
+
     return [
       StreamBuilder<bool>(
         initialData: false,
@@ -168,10 +225,7 @@ class SearchMultiDelegate extends SearchDelegate<SearchResult?> {
   @override
   Widget? buildLeading(BuildContext context) {
     return IconButton(
-      onPressed: () {
-        clearStreams();
-        close(context, null);
-      },
+      onPressed: () => _closeSearch(context),
       icon: const Icon(
         Icons.arrow_back_rounded,
         color: _borderDark,
@@ -208,7 +262,11 @@ class _SearchItem extends StatelessWidget {
     final (String badgeText, Color badgeColor, IconData badgeIcon) =
         switch (item.mediaType) {
       'tv' => ('TV Show', const Color(0xFF132247), Icons.tv_rounded),
-      'person' => ('Actor / Actriz', const Color(0xFF0F766E), Icons.person_rounded),
+      'person' => (
+          'Actor / Actriz',
+          const Color(0xFF0F766E),
+          Icons.person_rounded,
+        ),
       _ => ('Película', const Color(0xFF1E78D6), Icons.movie_rounded),
     };
 
