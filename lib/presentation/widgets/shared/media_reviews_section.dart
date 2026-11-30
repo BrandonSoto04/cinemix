@@ -15,12 +15,14 @@ class MediaReviewsSection extends ConsumerStatefulWidget {
 
 class _MediaReviewsSectionState extends ConsumerState<MediaReviewsSection> {
   final _commentController = TextEditingController();
+  final _commentFocusNode = FocusNode();
   double _selectedRating = 0.0;
   bool _isSubmitting = false;
 
   @override
   void dispose() {
     _commentController.dispose();
+    _commentFocusNode.dispose();
     super.dispose();
   }
 
@@ -63,7 +65,7 @@ class _MediaReviewsSectionState extends ConsumerState<MediaReviewsSection> {
       _commentController.clear();
       if (mounted) {
         setState(() => _selectedRating = 0.0);
-        FocusScope.of(context).unfocus();
+        _commentFocusNode.unfocus();
       }
     } catch (e) {
       if (mounted) {
@@ -133,6 +135,7 @@ class _MediaReviewsSectionState extends ConsumerState<MediaReviewsSection> {
                     const SizedBox(height: 8),
                     TextField(
                       controller: _commentController,
+                      focusNode: _commentFocusNode,
                       maxLines: 3,
                       minLines: 1,
                       decoration: InputDecoration(

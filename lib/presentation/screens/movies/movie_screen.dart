@@ -24,12 +24,14 @@ class MovieScreen extends ConsumerStatefulWidget {
   MovieScreenState createState() => MovieScreenState();
 }
 
-class MovieScreenState extends ConsumerState<MovieScreen> {
+class MovieScreenState extends ConsumerState<MovieScreen>
+    with WidgetsBindingObserver {
   List<VideoEntity> videos = [];
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
 
     ref.read(movieInfoProvider.notifier).loadMovie(widget.movieId);
     ref.read(actorsByMovieProvider.notifier).loadActors(widget.movieId);
@@ -43,6 +45,19 @@ class MovieScreenState extends ConsumerState<MovieScreen> {
         setState(() => videos = loadedVideos);
       }
     });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      FocusManager.instance.primaryFocus?.unfocus();
+    }
   }
 
   @override
@@ -261,14 +276,17 @@ class _MovieDetail extends ConsumerWidget {
               ...movie.genreIds.map(
                 (genre) => InkWell(
                   borderRadius: BorderRadius.circular(999),
-                  onTap: () => context.push(
-                    '/category-explorer',
-                    extra: {
-                      'genreName': genre,
-                      'isMovies': true,
-                      'requestId': DateTime.now().microsecondsSinceEpoch,
-                    },
-                  ),
+                  onTap: () {
+                    FocusManager.instance.primaryFocus?.unfocus();
+                    context.push(
+                      '/category-explorer',
+                      extra: {
+                        'genreName': genre,
+                        'isMovies': true,
+                        'requestId': DateTime.now().microsecondsSinceEpoch,
+                      },
+                    );
+                  },
                   child: Chip(
                     backgroundColor: Colors.white,
                     side: const BorderSide(
@@ -454,7 +472,10 @@ class _ActorsByMovie extends ConsumerWidget {
           final actor = actors[index];
 
           return GestureDetector(
-            onTap: () => context.push('/actor/${actor.id}'),
+            onTap: () {
+              FocusManager.instance.primaryFocus?.unfocus();
+              context.push('/actor/${actor.id}');
+            },
             child: Container(
               padding: const EdgeInsets.all(8.0),
               width: 135,
@@ -541,6 +562,7 @@ class _CustomSliverAppBar extends ConsumerWidget {
               size: 24,
             ),
             onPressed: () {
+              FocusManager.instance.primaryFocus?.unfocus();
               if (context.canPop()) {
                 context.pop();
               } else {

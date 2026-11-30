@@ -72,6 +72,7 @@ class TvShowsScreenState extends ConsumerState<TvShowsScreen> {
                   TvShowHorizontalListview(
                     tvShows: popular,
                     title: 'Populares',
+                    subTitle: 'En tendencia',
                     loadNextPage: () => ref
                         .read(popularTvShowsProvider.notifier)
                         .loadNextPage(),
@@ -79,7 +80,7 @@ class TvShowsScreenState extends ConsumerState<TvShowsScreen> {
                   TvShowHorizontalListview(
                     tvShows: topRated,
                     title: 'Mejor calificadas',
-                    subTitle: 'Históricas',
+                    subTitle: 'De siempre',
                     loadNextPage: () => ref
                         .read(topRatedTvShowsProvider.notifier)
                         .loadNextPage(),

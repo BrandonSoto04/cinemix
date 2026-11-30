@@ -102,7 +102,10 @@ class _SlideState extends State<_Slide> {
                   if (loadingProgress == null) {
                     return GestureDetector(
                       child: FadeIn(child: child),
-                      onTap: () => context.push('/movie/${widget.movie.id}'),
+                      onTap: () {
+                        FocusManager.instance.primaryFocus?.unfocus();
+                        context.push('/movie/${widget.movie.id}');
+                      },
                     );
                   }
                   return AspectRatio(
